@@ -1,0 +1,22 @@
+[
+  {
+    "question": "RAG 是什么？",
+    "answer_keywords": ["检索增强生成"]
+  },
+  {
+    "question": "为什么需要向量库？",
+    "answer_keywords": ["向量库"]
+  },
+  {
+    "question": "如何评估 RAG 效果？",
+    "answer_keywords": ["召回率"]
+  },
+  {
+    "question": "Agent 和普通 API 调用有什么区别？",
+    "answer_keywords": ["工具调用"]
+  },
+  {
+    "question": "切分文档时要注意什么？",
+    "answer_keywords": ["overlap"]
+  }
+]
