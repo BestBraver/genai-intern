@@ -65,4 +65,7 @@
 
 | 日期 | CHUNK_SIZE | CHUNK_OVERLAP | chunk 数 | 观察 |
 | --- | --- | --- | --- | --- |
-| Day 1 | 300 | 50 | 待测 | 基线 |
+| Day 1 | 300 | 50 | 3 | 基线 |
+| Day 2 | 150 | 50 | 5 | 切分更细，chunk 增加 |
+| Day 2 | 150 | 80 | 5 | 段落短于 chunk_size，overlap 未生效 |
+
