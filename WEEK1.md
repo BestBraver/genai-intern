@@ -68,4 +68,13 @@
 | Day 1 | 300 | 50 | 3 | 基线 |
 | Day 2 | 150 | 50 | 5 | 切分更细，chunk 增加 |
 | Day 2 | 150 | 80 | 5 | 段落短于 chunk_size，overlap 未生效 |
+## Day 3 记录（2026-11-30）
+
+- 目标：接入真实 API，对比 mock 与真实回答。
+- 过程：/v1/models 返回 200，34 个模型，无 embedding 模型；选 MODEL=gpt-5.4-mini。
+- 失败：chat/completions 先返回 502，最小请求后明确为 HTTP 429 rate_limit_error（账号池限流），两个 chat 模型均如此。
+- 结论：中转站限流，非本地代码/密钥问题。检索层不受影响，生成层暂时回退 mock。
+- 改进：src/llm.py 增加 HTTPError/URLError 捕获，直接打印状态码和错误体。
+- 待办：限流解除后重跑 ask.py 与 evaluate.py，补真实回答与指标对比。
+
 
