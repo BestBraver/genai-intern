@@ -1,4 +1,5 @@
 import json
+import urllib.error
 import urllib.request
 
 import config
@@ -26,6 +27,13 @@ def generate(question, contexts):
         headers={"Content-Type": "application/json", "Authorization": "Bearer " + config.API_KEY},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        # 把中转站返回的错误体打出来，便于判断是限流/余额/模型名问题
+        body = e.read().decode("utf-8", errors="replace")[:500]
+        raise RuntimeError(f"模型 API 返回 HTTP {e.code}: {body}") from e
+    except urllib.error.URLError as e:
+        raise RuntimeError(f"连不上模型 API（{config.API_BASE}）：{e.reason}") from e
     return data["choices"][0]["message"]["content"].strip()
