@@ -4,19 +4,79 @@
     "answer_keywords": ["检索增强生成"]
   },
   {
+    "question": "RAG 的英文全称是什么？",
+    "answer_keywords": ["Retrieval-Augmented Generation"]
+  },
+  {
     "question": "为什么需要向量库？",
     "answer_keywords": ["向量库"]
   },
   {
-    "question": "如何评估 RAG 效果？",
+    "question": "文档切分后如何存入向量库？",
+    "answer_keywords": ["编码成向量"]
+  },
+  {
+    "question": "怎么判断一个 RAG 系统好不好用？",
     "answer_keywords": ["召回率"]
+  },
+  {
+    "question": "recall@k 衡量的是什么？",
+    "answer_keywords": ["recall@k"]
+  },
+  {
+    "question": "answer_hit 衡量的是什么？",
+    "answer_keywords": ["answer_hit"]
   },
   {
     "question": "Agent 和普通 API 调用有什么区别？",
     "answer_keywords": ["工具调用"]
   },
   {
+    "question": "Agent 的基础能力是什么？",
+    "answer_keywords": ["function calling"]
+  },
+  {
     "question": "切分文档时要注意什么？",
     "answer_keywords": ["overlap"]
+  },
+  {
+    "question": "overlap 在中文里是什么意思？",
+    "answer_keywords": ["重叠"]
+  },
+  {
+    "question": "RAG 能缓解模型的什么问题？",
+    "answer_keywords": ["幻觉"]
+  },
+  {
+    "question": "向量库为什么能让检索变快？",
+    "answer_keywords": ["大规模检索"]
+  },
+  {
+    "question": "找出最相关片段用什么相似度？",
+    "answer_keywords": ["余弦相似度"]
+  },
+  {
+    "question": "文中提到了哪两种向量库？",
+    "answer_keywords": ["FAISS", "Chroma"]
+  },
+  {
+    "question": "chunk 太大有什么问题？",
+    "answer_keywords": ["检索不精确"]
+  },
+  {
+    "question": "chunk 太小有什么问题？",
+    "answer_keywords": ["上下文"]
+  },
+  {
+    "question": "为什么要保留 overlap？",
+    "answer_keywords": ["语义丢失"]
+  },
+  {
+    "question": "只调 API 不做评测会怎样？",
+    "answer_keywords": ["无法判断"]
+  },
+  {
+    "question": "这个知识库用的是哪个 Embedding 模型？",
+    "answer_keywords": ["文档中没有提到"]
   }
 ]
