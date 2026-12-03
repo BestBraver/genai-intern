@@ -76,5 +76,14 @@
 - 结论：中转站限流，非本地代码/密钥问题。检索层不受影响，生成层暂时回退 mock。
 - 改进：src/llm.py 增加 HTTPError/URLError 捕获，直接打印状态码和错误体。
 - 待办：限流解除后重跑 ask.py 与 evaluate.py，补真实回答与指标对比。
+## Day 4 记录（2026-12-01）
+
+- 评测集从 5 条扩到 20 条：定义/细节/同义改写/负样本四类。
+- 基线（CHUNK_SIZE=150/OVERLAP=80，5 chunk）：recall@3=0.9，answer_hit=0.9。
+- 对比本地（CHUNK_SIZE=300，3 chunk）：recall@3=0.95。overlap 题在细切分下 recall 从 1 掉到 0 —— 切得更细不总是更好。
+- 诊断两层法：先看 recall。overlap 题 recall=0 属检索层失败；改生成层 contexts[:2]→[:3] 无效，已回退。
+- TOP_K=5 实验：overlap 题 recall 从 0 变为 1；整体 recall@5 = 0.95，answer_hit 仍 0.9。证明增大 k 解决检索层，但该片段排第 5 位未被 mock 生成使用，hit 不变 —— 两层问题依次暴露。
+- 负样本"Embedding 模型"recall=0/hit=0 为正确表现，不需修。
+
 
 
