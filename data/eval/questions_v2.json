@@ -1,0 +1,205 @@
+[
+  {
+    "question": "RAG 是什么？",
+    "answer_keywords": ["检索增强生成"],
+    "type": "definition",
+    "difficulty": "easy"
+  },
+  {
+    "question": "RAG 的英文全称是什么？",
+    "answer_keywords": ["Retrieval-Augmented Generation"],
+    "type": "definition",
+    "difficulty": "easy"
+  },
+  {
+    "question": "为什么需要向量库？",
+    "answer_keywords": ["向量库"],
+    "type": "detail",
+    "difficulty": "easy"
+  },
+  {
+    "question": "文档切分后如何存入向量库？",
+    "answer_keywords": ["编码成向量"],
+    "type": "detail",
+    "difficulty": "easy"
+  },
+  {
+    "question": "怎么判断一个 RAG 系统好不好用？",
+    "answer_keywords": ["召回率"],
+    "type": "definition",
+    "difficulty": "easy"
+  },
+  {
+    "question": "recall@k 衡量的是什么？",
+    "answer_keywords": ["recall@k"],
+    "type": "definition",
+    "difficulty": "easy"
+  },
+  {
+    "question": "answer_hit 衡量的是什么？",
+    "answer_keywords": ["answer_hit"],
+    "type": "definition",
+    "difficulty": "easy"
+  },
+  {
+    "question": "Agent 和普通 API 调用有什么区别？",
+    "answer_keywords": ["工具调用"],
+    "type": "comparison",
+    "difficulty": "easy"
+  },
+  {
+    "question": "Agent 的基础能力是什么？",
+    "answer_keywords": ["function calling"],
+    "type": "definition",
+    "difficulty": "easy"
+  },
+  {
+    "question": "切分文档时要注意什么？",
+    "answer_keywords": ["overlap"],
+    "type": "detail",
+    "difficulty": "easy"
+  },
+  {
+    "question": "overlap 在中文里是什么意思？",
+    "answer_keywords": ["重叠"],
+    "type": "synonym",
+    "difficulty": "medium"
+  },
+  {
+    "question": "RAG 能缓解模型什么问题？",
+    "answer_keywords": ["幻觉"],
+    "type": "detail",
+    "difficulty": "easy"
+  },
+  {
+    "question": "向量库为什么能让检索变快？",
+    "answer_keywords": ["余弦相似度"],
+    "type": "detail",
+    "difficulty": "easy"
+  },
+  {
+    "question": "找出最相关片段用什么相似度？",
+    "answer_keywords": ["余弦相似度"],
+    "type": "detail",
+    "difficulty": "easy"
+  },
+  {
+    "question": "文中提到了哪两种向量库？",
+    "answer_keywords": ["FAISS"],
+    "type": "detail",
+    "difficulty": "easy"
+  },
+  {
+    "question": "chunk 太大有什么问题？",
+    "answer_keywords": ["检索不精确"],
+    "type": "detail",
+    "difficulty": "easy"
+  },
+  {
+    "question": "chunk 太小有什么问题？",
+    "answer_keywords": ["上下文"],
+    "type": "detail",
+    "difficulty": "easy"
+  },
+  {
+    "question": "为什么要保留 overlap？",
+    "answer_keywords": ["切断"],
+    "type": "detail",
+    "difficulty": "easy"
+  },
+  {
+    "question": "只调 API 不做评测会怎样？",
+    "answer_keywords": ["无法判断"],
+    "type": "detail",
+    "difficulty": "easy"
+  },
+  {
+    "question": "这个知识库用的是哪个 Embedding 模型？",
+    "answer_keywords": ["不会出现在资料中"],
+    "type": "negative",
+    "difficulty": "medium",
+    "note": "负样本：sample.md 未说明具体模型，应诚实拒答"
+  },
+  {
+    "question": "模型想调用工具时，实际输出的是什么？",
+    "answer_keywords": ["JSON"],
+    "type": "detail",
+    "difficulty": "medium",
+    "note": "来自 agent-tools.md"
+  },
+  {
+    "question": "function calling 中真正执行函数的是谁？",
+    "answer_keywords": ["应用程序"],
+    "type": "trap",
+    "difficulty": "hard",
+    "note": "易混淆：模型只输出请求，不执行"
+  },
+  {
+    "question": "工具调用完整流程分几步？",
+    "answer_keywords": ["五步"],
+    "type": "detail",
+    "difficulty": "medium"
+  },
+  {
+    "question": "工具的 description 为什么重要？",
+    "answer_keywords": ["唯一依据"],
+    "type": "detail",
+    "difficulty": "medium"
+  },
+  {
+    "question": "模型该调用工具却直接编答案，可能是什么原因？",
+    "answer_keywords": ["描述太模糊"],
+    "type": "reasoning",
+    "difficulty": "hard"
+  },
+  {
+    "question": "工具返回结果太长会有什么问题？怎么解决？",
+    "answer_keywords": ["截断"],
+    "type": "reasoning",
+    "difficulty": "hard"
+  },
+  {
+    "question": "短期记忆和长期记忆分别怎么实现？",
+    "answer_keywords": ["向量库"],
+    "type": "comparison",
+    "difficulty": "hard"
+  },
+  {
+    "question": "索引和查询用不同的 Embedding 模型会怎样？",
+    "answer_keywords": ["完全失效"],
+    "type": "reasoning",
+    "difficulty": "hard"
+  },
+  {
+    "question": "本地哈希 embedding 的致命弱点是什么？",
+    "answer_keywords": ["同义词"],
+    "type": "synonym",
+    "difficulty": "medium",
+    "note": "同义改写：'同义词'未直接出现，原文说'overlap 和重叠当成无关'"
+  },
+  {
+    "question": "余弦相似度为什么不受文本长短影响？",
+    "answer_keywords": ["方向"],
+    "type": "reasoning",
+    "difficulty": "hard"
+  },
+  {
+    "question": "百万级 chunk 推荐用多少维向量？",
+    "answer_keywords": ["768"],
+    "type": "detail",
+    "difficulty": "medium"
+  },
+  {
+    "question": "MTEB 榜单排名高的模型一定适合我的场景吗？",
+    "answer_keywords": ["不一定"],
+    "type": "reasoning",
+    "difficulty": "hard"
+  },
+  {
+    "question": "这个项目的评测集有多少条？",
+    "answer_keywords": ["不会出现在资料中"],
+    "type": "negative",
+    "difficulty": "medium",
+    "note": "负样本：评测题数量不在知识库文档中"
+  }
+]
