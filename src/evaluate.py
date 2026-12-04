@@ -15,8 +15,14 @@ def recall_at_k(contexts, keywords):
     return 1.0 if any(k.lower() in text for k in keywords) else 0.0
 
 
-def answer_hit(answer, keywords):
+REFUSAL_MARKERS = ("资料中没有", "资料未", "没有提到", "未涉及", "未说明", "没有说明", "无相关信息")
+
+
+def answer_hit(answer, keywords, case_type=None):
     text = answer.lower()
+    if case_type == "negative":
+        # 负样本的正确行为是拒答：明确说资料里没有，就算生成层通过
+        return 1.0 if any(m in text for m in REFUSAL_MARKERS) else 0.0
     return 1.0 if any(k.lower() in text for k in keywords) else 0.0
 
 
@@ -30,7 +36,7 @@ def run(path=None, store=None):
         results.append({
             "question": case["question"],
             "recall": recall_at_k(result["contexts"], keywords),
-            "answer_hit": answer_hit(result["answer"], keywords),
+            "answer_hit": answer_hit(result["answer"], keywords, case.get("type")),
             "answer": result["answer"],
         })
     count = len(results)
