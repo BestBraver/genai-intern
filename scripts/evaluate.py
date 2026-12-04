@@ -9,7 +9,8 @@ from src.evaluate import run
 
 
 if __name__ == "__main__":
-    report = run()
+    path = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+    report = run(path)
     print(f"评测样本：{report['count']}  recall@{config.TOP_K}: {report['recall@k']}  answer_hit: {report['answer_hit']}")
     for item in report["details"]:
         print(f"- {item['question']} | recall={item['recall']} hit={item['answer_hit']}")
