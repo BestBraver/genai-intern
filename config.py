@@ -29,7 +29,11 @@ API_BASE = get("API_BASE", "https://api.openai.com/v1").rstrip("/")
 API_KEY = get("API_KEY", "")
 MODEL = get("MODEL", "gpt-4o-mini")
 EMBED_MODEL = get("EMBED_MODEL", "")
+# embedding 可以用独立供应商（如智谱 embedding-3），与 chat 的 API_BASE/API_KEY 分开
+EMBED_BASE = get("EMBED_BASE", "") or API_BASE
+EMBED_KEY = get("EMBED_KEY", "") or API_KEY
 VECTOR_BACKEND = get("VECTOR_BACKEND", "python").lower()
+LOCAL_EMBED_MODE = get("LOCAL_EMBED_MODE", "char").lower()  # char / bigram / api
 CHUNK_SIZE = int(get("CHUNK_SIZE", "300"))
 CHUNK_OVERLAP = int(get("CHUNK_OVERLAP", "50"))
 TOP_K = int(get("TOP_K", "3"))
