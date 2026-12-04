@@ -43,10 +43,31 @@ genai-intern/
 └── tests/                冒烟测试
 ```
 
+## 远程 Linux（SSH）环境
+
+远程命令用 `python3`，中文问题要加引号：
+
+```bash
+cd ~/genai-intern
+python3 scripts/ask.py "RAG 是什么"
+```
+
+## 当前指标（W1 Day 4，mock 模式）
+
+| 指标 | 数值 | 说明 |
+| --- | --- | --- |
+| 冒烟测试 | 3 个全过 | `python -m unittest discover -s tests` |
+| 评测集 | 20 条 | 定义 / 细节 / 同义改写 / 负样本四类 |
+| recall@3 | 0.9 | 检索层：相关片段是否被检索到 |
+| answer_hit | 0.9 | 生成层：答案是否包含关键信息 |
+| chunk 数 | 5 | `CHUNK_SIZE=150 / OVERLAP=80` |
+
+**调试经验**（面试可讲）：用 recall 先定位问题在哪一层。recall=0 是检索层失败，改生成层无效；recall=1 但 hit=0 才是生成层问题。`TOP_K` 从 3 增到 5 能提升 recall，但片段排序靠后时生成层仍可能用不上。
+
 ## 当前里程碑
 
 - [x] 骨架可运行（W1 Day 1）
-- [ ] RAG demo v1 + 评测表（W6）
+- [x] RAG demo v1 + 20 条评测表（W1 Day 4）
 - [ ] Agent 版 RAG + 论文卡片（W9）
 - [ ] 完整仓库 + 简历 + 投递（W12）
 
