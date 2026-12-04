@@ -12,7 +12,7 @@ DIM = 256
 def _hash_embedding(text):
     """零依赖的本地 embedding，用于跑通全流程；效果有限但确定性可复现。"""
     vec = [0.0] * DIM
-    for tok in tokenize(text):
+    for tok in tokenize(text, mode=config.LOCAL_EMBED_MODE):
         h = int(hashlib.md5(tok.encode("utf-8")).hexdigest(), 16)
         vec[h % DIM] += 1.0
     norm = math.sqrt(sum(v * v for v in vec)) or 1.0
@@ -22,9 +22,9 @@ def _hash_embedding(text):
 def _api_embedding(texts):
     payload = json.dumps({"model": config.EMBED_MODEL, "input": texts}).encode("utf-8")
     req = urllib.request.Request(
-        config.API_BASE + "/embeddings",
+        config.EMBED_BASE + "/embeddings",
         data=payload,
-        headers={"Content-Type": "application/json", "Authorization": "Bearer " + config.API_KEY},
+        headers={"Content-Type": "application/json", "Authorization": "Bearer " + config.EMBED_KEY},
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=60) as resp:
@@ -33,7 +33,8 @@ def _api_embedding(texts):
 
 
 def embed_texts(texts):
-    if config.EMBED_MODEL and config.API_KEY:
+    use_api = config.LOCAL_EMBED_MODE == "api" or (config.EMBED_MODEL and config.EMBED_KEY)
+    if use_api and config.EMBED_MODEL and config.EMBED_KEY:
         try:
             return _api_embedding(texts)
         except Exception as exc:
