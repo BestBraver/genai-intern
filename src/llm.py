@@ -4,7 +4,11 @@ import urllib.request
 
 import config
 
-SYSTEM_PROMPT = "你是知识库问答助手。只根据提供的资料回答；资料不足时明确说资料中没有。回答简洁。"
+SYSTEM_PROMPT = (
+    "你是知识库问答助手。逐条核对所有资料：综合与问题相关的句子完整作答，"
+    "保留资料中的专业术语原词，并标注来源编号；不要自行判断资料解释得够不够，"
+    "也不要只引用其中一句。只有所有资料都与问题无关时，才说资料中没有。回答简洁。"
+)
 
 
 def generate(question, contexts):
@@ -19,7 +23,7 @@ def generate(question, contexts):
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": f"资料：\n{context_text}\n\n问题：{question}"},
         ],
-        "temperature": 0.2,
+        "temperature": 0,
     }
     req = urllib.request.Request(
         config.API_BASE + "/chat/completions",
