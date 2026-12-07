@@ -1,0 +1,174 @@
+{
+  "generated_at": "2026-12-07T10:55:48",
+  "mode": "offline-mock",
+  "note": "Agent 与工作流的差别：谁决定下一步。普通 RAG 永远检索；Agent 按问题决定是否检索。三类指标：检索决策（是否调用 knowledge_search）、工具选择（工具集合完全一致）、答案正确（回答含预期关键词）。",
+  "cases": [
+    {
+      "id": "kb_rag",
+      "kind": "知识库问答",
+      "question": "RAG 是什么",
+      "expect_search": true,
+      "rag_context_count": 3,
+      "agent_tools": [
+        "knowledge_search"
+      ],
+      "agent_searched": true,
+      "agent_answer": "我在知识库中找到 3 条相关资料：agent-tools.md、sample.md。",
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_correct": true,
+      "error_type": ""
+    },
+    {
+      "id": "kb_overlap",
+      "kind": "知识库问答",
+      "question": "overlap 和重叠有什么区别",
+      "expect_search": true,
+      "rag_context_count": 3,
+      "agent_tools": [
+        "knowledge_search"
+      ],
+      "agent_searched": true,
+      "agent_answer": "我在知识库中找到 3 条相关资料：embedding-guide.md、embedding-guide.md。",
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_correct": true,
+      "error_type": ""
+    },
+    {
+      "id": "kb_store",
+      "kind": "知识库问答",
+      "question": "知识库里讲了哪些向量模型",
+      "expect_search": true,
+      "rag_context_count": 3,
+      "agent_tools": [
+        "knowledge_search"
+      ],
+      "agent_searched": true,
+      "agent_answer": "我在知识库中找到 3 条相关资料：sample.md、sample.md。",
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_correct": true,
+      "error_type": ""
+    },
+    {
+      "id": "smalltalk",
+      "kind": "寒暄",
+      "question": "你好",
+      "expect_search": false,
+      "rag_context_count": 3,
+      "agent_tools": [],
+      "agent_searched": false,
+      "agent_answer": "[mock 回答] 我理解你的问题是：你好",
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_correct": true,
+      "error_type": ""
+    },
+    {
+      "id": "calculator",
+      "kind": "工具调用-计算",
+      "question": "计算 12*(3+4)",
+      "expect_search": false,
+      "rag_context_count": 3,
+      "agent_tools": [
+        "calculator"
+      ],
+      "agent_searched": false,
+      "agent_answer": "计算结果是 84。",
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_correct": true,
+      "error_type": ""
+    },
+    {
+      "id": "current_time",
+      "kind": "工具调用-时间",
+      "question": "现在几点",
+      "expect_search": false,
+      "rag_context_count": 3,
+      "agent_tools": [
+        "current_time"
+      ],
+      "agent_searched": false,
+      "agent_answer": "当前时间是 2026-12-07 10:55:48。",
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_correct": true,
+      "error_type": ""
+    },
+    {
+      "id": "thanks",
+      "kind": "寒暄",
+      "question": "谢谢你的帮助",
+      "expect_search": false,
+      "rag_context_count": 3,
+      "agent_tools": [],
+      "agent_searched": false,
+      "agent_answer": "[mock 回答] 我理解你的问题是：谢谢你的帮助",
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_correct": true,
+      "error_type": ""
+    },
+    {
+      "id": "opinion_rag",
+      "kind": "误调用陷阱-观点题",
+      "question": "RAG 的全称是 Retrieval-Augmented Generation，你觉得这个名字取得好吗？",
+      "expect_search": false,
+      "rag_context_count": 3,
+      "agent_tools": [
+        "knowledge_search"
+      ],
+      "agent_searched": true,
+      "agent_answer": "我在知识库中找到 3 条相关资料：embedding-guide.md、sample.md。",
+      "search_correct": false,
+      "tool_correct": false,
+      "answer_correct": false,
+      "error_type": "false_positive（不该检索却检索）"
+    },
+    {
+      "id": "kb_function_calling",
+      "kind": "知识库问答-无关键词",
+      "question": "function calling 是什么",
+      "expect_search": true,
+      "rag_context_count": 3,
+      "agent_tools": [
+        "knowledge_search"
+      ],
+      "agent_searched": true,
+      "agent_answer": "我在知识库中找到 3 条相关资料：agent-tools.md、agent-tools.md。",
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_correct": true,
+      "error_type": ""
+    },
+    {
+      "id": "kb_embedding",
+      "kind": "知识库问答-无关键词",
+      "question": "向量维度应该选多少",
+      "expect_search": true,
+      "rag_context_count": 3,
+      "agent_tools": [
+        "knowledge_search"
+      ],
+      "agent_searched": true,
+      "agent_answer": "我在知识库中找到 3 条相关资料：sample.md、embedding-guide.md。",
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_correct": true,
+      "error_type": ""
+    }
+  ],
+  "summary": {
+    "total": 10,
+    "search_correct": 9,
+    "search_accuracy": 0.9,
+    "tool_correct": 9,
+    "tool_accuracy": 0.9,
+    "answer_correct": 9,
+    "answer_accuracy": 0.9,
+    "false_positive": 1,
+    "false_negative": 0
+  }
+}
