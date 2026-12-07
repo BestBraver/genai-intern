@@ -12,7 +12,10 @@ python -m unittest discover -s tests
 python scripts/build_index.py
 python scripts/ask.py RAG 是什么
 python scripts/evaluate.py
+python scripts/agent.py --mock "计算 12*(3+4)"
 ```
+
+Agent 在配置 `.env` 的 `API_KEY` 后自动走真实模型；没有 key 时用规则 mock 演示工具调用协议。
 
 ## 配置
 
@@ -30,21 +33,24 @@ python scripts/evaluate.py
 
 ```
 genai-intern/
-├── WEEK1.md              第一周逐日清单 + Day 6-10 记录
+├── WEEK1.md              12 周逐日清单（当前记录到 W3 Day 16）
 ├── config.py             配置读取
 ├── src/
 │   ├── loaders.py        文档加载
 │   ├── chunking.py       文档切分
 │   ├── embeddings.py     单字 hash / bigram / 真实 API 三种模式
 │   ├── vectorstore.py    python / faiss 两种后端
-│   ├── llm.py            OpenAI 兼容 Chat 接口 + mock
+│   ├── llm.py            OpenAI 兼容 Chat 接口 + tools 降级
 │   ├── rag.py            建索引 + 问答管线
-│   └── evaluate.py       两层评测（含负样本拒答判定）
-├── scripts/              命令行入口
+│   ├── evaluate.py       两层评测（含负样本拒答判定）
+│   ├── tools.py          工具注册表 + calculator/current_time/knowledge_search/记忆工具
+│   └── agent.py          最小 Agent 循环：工具调用 → 结果回填 → 最终回答
+├── scripts/              命令行入口（含 agent.py）
 ├── comparison/           LangChain 对照实现 + 七环节对照表
+├── cv-portfolio/         CV 副线：灾难性遗忘 + ViT-MNIST + 消融实验（详见其 README）
 ├── data/raw/             3 篇知识库文档（md/txt）
 ├── data/eval/            评测问题（questions.json 20 条 / questions_v2.json 33 条）
-└── tests/                冒烟测试
+└── tests/                冒烟测试 + Agent 测试
 ```
 
 ## 远程 Linux（SSH）环境
@@ -60,7 +66,7 @@ python3 scripts/ask.py "RAG 是什么"
 
 | 指标 | 数值 | 说明 |
 | --- | --- | --- |
-| 冒烟测试 | 3 个全过 | `python -m unittest discover -s tests` |
+| 单元测试 | 8 个全过 | `python -m unittest discover -s tests` |
 | 评测集 | 33 条 | 定义 / 细节 / 对比 / 同义 / 负样本 / 陷阱 / 推理七类 |
 | 知识库 | 3 篇 / 21 chunk | `CHUNK_SIZE=150 / OVERLAP=80` |
 | recall@3 | 0.879 | 检索层：相关片段是否被检索到 |
@@ -83,14 +89,170 @@ python3 scripts/ask.py "RAG 是什么"
 3. **真实 embedding 的价值**：语义向量天然理解 overlap≈重叠，recall 比 hash 高 12 个百分点；bigram + 同义词是零依赖下的有效折中。
 4. **可复现性**：问答场景 `temperature=0`，连跑两次结果一致。
 
+## Agent 最小骨架（W3 Day 11）
+
+```bash
+python scripts/agent.py --mock "计算 12*(3+4)"
+python scripts/agent.py --mock "现在几点"
+```
+
+已实现：
+
+- `ToolRegistry`：注册工具、生成 OpenAI 兼容 schema、统一执行入口。
+- 内置工具：`calculator`（ast 安全算术）、`current_time`、`knowledge_search`、`remember` / `recall`。
+- 两种 function calling：
+  - 真实模型支持 `tools` 时走原生 `tool_calls`；
+  - 不支持时自动降级为 JSON 文本协议；
+  - 没有 API_KEY 时用规则 mock 演示完整循环。
+- `Agent.run()` 输出 `answer` + `trace`，可追踪每一步调用了什么工具、传了什么参数、返回了什么。
+
+示例输出：
+
+```text
+回答： 计算结果是 84。
+
+工具调用轨迹：
+  第 1 步 | calculator | 参数 {"expression": "12*(3+4)"} | 结果 {"expression": "12*(3+4)", "result": 84}
+```
+
+**离线可跑**：单元测试会临时禁用外部 API，避免校园网连接失败造成误报；`llm.generate()` 和 `Agent._call_llm()` 遇到网络异常会打印 warning 并回退 mock。真实模型能力用 `scripts/ask.py` / `scripts/agent.py` 单独验证。
+
+## 多轮对话与记忆（W3 Day 12）
+
+```bash
+python scripts/agent_chat.py --mock
+```
+
+示例对话：
+
+```text
+你> 记住方向是GenAI
+Agent> 已记住：方向 = GenAI
+  [tool] remember {"key": "方向", "value": "GenAI"} -> {"status": "ok", ...}
+
+你> 方向是什么
+Agent> 你之前告诉我：方向 是 GenAI
+```
+
+三层状态一定要分清：
+
+| 状态 | 存在哪里 | 作用 | 是否回灌给模型 |
+| --- | --- | --- | --- |
+| 对话历史 `history` | `Agent.history` | 最近 N 轮 user/assistant | 是，作为消息传入 |
+| 短期记忆 `memory` | `tools.memory` | 关键事实，跨轮保留 | 是，注入 system prompt |
+| 工具轨迹 `trace` | `Agent.trace` | 本轮调用了什么工具 | 否，只用于调试 |
+
+交互命令：`exit` 退出，`/memory` 看记忆，`/history` 看轮数，`/clear` 清空全部状态。
+
+## Agent 版 RAG vs 固定工作流（W3 Day 13）
+
+```bash
+python scripts/compare_rag_agent.py
+```
+
+对比结果：
+
+| 问题 | 类型 | 普通 RAG | Agent 决策 | 是否正确 |
+| --- | --- | --- | --- | --- |
+| RAG 是什么 | 知识库问答 | 固定检索 3 条 | 调用 `knowledge_search` | 正确 |
+| 你好 | 寒暄 | 仍固定检索 3 条 | 不调用任何工具 | 正确 |
+
+决策记录写入 `data/eval/agent_decision.json`，当前：
+
+```json
+{"total": 2, "correct": 2, "accuracy": 1.0, "false_positive": 0, "false_negative": 0}
+```
+
+关键区别：
+
+- 固定工作流：人事先写死"先检索，再生成"，稳定但浪费。
+- Agent：模型根据问题决定下一步，灵活但必须用评测集盯住误调用。
+- 误调用分两类：`false_positive`（不该检索却检索）和 `false_negative`（该检索却没检索）。
+
+## Agent HTTP API（W3 Day 14）
+
+零第三方依赖，标准库 `http.server` 实现：
+
+```bash
+python scripts/api_server.py --mock --port 8000
+```
+
+远程服务器用 `python3`，并省略 `--mock`（网络异常时会自动回退）：
+
+```bash
+python3 scripts/api_server.py --port 8000
+```
+
+接口：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/health` | 健康检查 |
+| GET | `/memory` | 查看 history / memory / trace 摘要 |
+| POST | `/agent` | 提交问题，返回 `answer` + `trace` + `history_turns` |
+
+CMD 调用示例：
+
+```cmd
+echo {"question":"计算 12*(3+4)"} > req.json
+curl -X POST http://127.0.0.1:8000/agent -H "Content-Type: application/json" -d @req.json
+```
+
+预期响应：
+
+```json
+{"answer": "计算结果是 84。", "trace": [{"step": 1, "tool": "calculator", ...}], "history_turns": 1}
+```
+
+服务级共享同一个 Agent 实例，所以多次请求之间能保留对话历史和短期记忆。
+
+## Agent 评测（W3 Day 15）
+
+```bash
+python scripts/compare_rag_agent.py
+```
+
+评测集：`data/eval/agent_cases.json`（10 题），结果写入 `data/eval/agent_decision.json`。
+
+三类指标分开看，避免"工具调错但答案碰巧蒙对"被误判为成功：
+
+| 指标 | 含义 | 基线 | 扩展关键词后 |
+| --- | --- | ---: | ---: |
+| 检索决策准确率 | 该不该调用 `knowledge_search` | 0.7 | **0.9** |
+| 工具选择准确率 | 实际工具集合 == 期望集合 | 0.7 | **0.9** |
+| 答案正确率 | 回答含预期关键词 | 0.7 | **0.9** |
+
+误调用分类：
+
+- `false_positive`：不该检索却检索（观点题里出现 "RAG" 会误触发）；
+- `false_negative`：该检索却没检索（问题无显性关键词）。
+
+基线失败 3 例，扩展 `knowledge_keywords`（加入 `function calling` / `向量` / `embedding` / `chunk` 等）后 `false_negative` 清零；`opinion_rag` 误调用被**刻意保留**为已知缺陷——关键词规则无法做语义理解，评测集的作用是持续盯住这类边界。
+
+## CV 作品集（20% 副线）
+
+主线之外收录三个此前完成的 PyTorch 项目，目标是"能讲清一个 CV 项目"，详见 `cv-portfolio/README.md`：
+
+- **灾难性遗忘**（主推）：ResNet-18 + CIFAR-10 拆成 0-4 / 5-9 双任务，复现遗忘后对比 EWC / 重放 / 参数隔离三种缓解方法；基线 79.92%。
+- **ViT from Scratch**：用 `torch.nn` 手搭 Vision Transformer 跑 MNIST，含完整 notebook 与训练权重。
+- **Transformer 消融**：1500 步 × 3 种子、8 组实验，含 p 值显著性（`no_pe` / `no_residual` 显著掉点）。
+
+大权重文件（43M/个）未提交，代码与结果图已收录。
+
 ## 当前里程碑
 
 - [x] 骨架可运行（W1 Day 1）
 - [x] RAG demo v1 + 评测表（W1 Day 4）
 - [x] 真实 API + 检索优化 + 33 条分级评测（W2 Day 10）
-- [ ] Agent 版 RAG + 论文卡片（W9）
+- [x] Agent 工具调用骨架 + 调用轨迹（W3 Day 11）
+- [x] 多轮对话 + 短期记忆 + 交互演示（W3 Day 12）
+- [x] Agent 版 RAG + 检索决策记录（W3 Day 13）
+- [x] Agent HTTP API 小工具（W3 Day 14）
+- [x] Agent 评测 + 第三周周报（W3 Day 15）
+- [x] CV 作品集：灾难性遗忘 + ViT-MNIST + 消融实验（W3 Day 16）
+- [ ] 论文卡片（W9）
 - [ ] 完整仓库 + 简历 + 投递（W12）
 
 ## 下一步
 
-按 `WEEK1.md` 逐天推进。W3 进入 Agent：工具调用 / 多轮对话 / 简单记忆。每天结束前 commit，周五写三行周报。
+按 `WEEK1.md` 逐天推进。W3 剩：PyTorch MNIST（Day 16）→ 休息补漏（Day 17）。W4 进入本地部署与更复杂评测。每天结束前 commit，周五写三行周报。
