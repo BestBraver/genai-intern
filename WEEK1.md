@@ -316,3 +316,39 @@
 **卡在哪**：远程服务器连不上 DeepSeek / 智谱 API（`Errno 111 Connection refused`），已改成单元测试强制离线、线上脚本遇网络异常自动回退 mock；PowerShell 里 `echo {...} > req.json` 语法不兼容，改用 Python 生成 UTF-8 JSON 文件；mock 决策依赖关键词表，`opinion_rag` 观点题仍误检索，保留为已知缺陷。
 
 **下周改什么**：W4 进入本地部署与更复杂评测——把 API 服务容器化或加流式输出；Agent 评测集继续加多步工具调用案例。CV 副线本周通过整理已有项目（Day 16）补足，W4 起进入论文精读，为 W9 论文卡片做准备。
+
+---
+
+## 第四周逐日清单（Day 18–Day 24）
+
+目标：把 Agent 服务升级成**能流式输出、可容器化部署**的形态，并把评测从单步扩展到**多步工具调用**；CV 副线启动论文精读。
+
+- [ ] Day 18 周一｜SSE 流式输出：`POST /agent/stream` 分块推送答案
+- [ ] Day 19 周二｜多步工具调用：Agent 连续调用 ≥2 个工具完成一个任务
+- [ ] Day 20 周三｜容器化：写 `Dockerfile` + `.dockerignore`，镜像可构建
+- [ ] Day 21 周四｜本地部署实测：docker run 起服务 + 健康检查 + curl 调用
+- [ ] Day 22 周五｜W4 评测扩展：多步案例进评测集 + 第四周周报
+- [ ] Day 23 周六上午｜CV 论文精读第 1 篇（灾难性遗忘 / EWC 原始论文）
+- [ ] Day 24 周日｜休息；或补做本周没完成的一项
+
+主线验收：能说清 SSE 与 WebSocket 的区别、容器化的价值、多步工具调用的失败点。
+
+## Day 18 周一｜SSE 流式输出（4h）
+
+- [ ] 给 API 服务新增 `POST /agent/stream`，用 Server-Sent Events 逐块返回答案
+- [ ] 保持与 `/agent` 相同的输入契约（`{"question": "..."}`）和共享 Agent 状态
+- [ ] 事件区分 `delta`（答案片段）与 `done`（trace + 轮数），结束时关闭流
+- [ ] 补 SSE 测试：验证事件顺序、拼接后答案完整、非法请求仍返回 400
+
+完成判定：curl 能看到逐块到达的事件，拼接内容与 `/agent` 一致。
+
+## Day 18 记录（2026-12-07）
+
+- 目标：把 Day 14 的同步 `/agent` 升级出流式版本，讲清 SSE 协议与流式接口设计。
+- 新增 `POST /agent/stream`：Server-Sent Events，输入契约与 `/agent` 完全相同（`{"question": "..."}`），共享同一个 Agent 实例。
+- 事件协议：`event: delta` + `data: {"delta": "..."}` 逐块推答案；`event: done` + `data: {"trace": [...], "history_turns": N}` 收尾。测试按事件名解析，拼接所有 delta 应等于同步接口答案。
+- 分块函数 `chunk_answer(text, size)`：按字符切片，`join` 后与原文本完全一致；`--stream-chunk` 控制块大小，`--stream-delay` 控制间隔（默认 3 字符 / 0.02 秒）。
+- 排障：最初用 `Connection: keep-alive` 且无 Content-Length，urllib 读流时一直等 EOF 导致 timeout。改为 `Connection: close`，服务端发完 done 主动关连接；测试端读到 done 也 break。这是 SSE 无 Content-Length 时的正确收尾方式。
+- curl 实测：`curl -N ... /agent/stream` 看到 delta 事件间隔约 0.1 秒逐块到达，最后 done 带完整 trace，拼接内容为"计算结果是 84。"。
+- 概念澄清：这是**应用层流式**（答案先一次生成再分块推送），不是 token 级真流式；真流式需 LLM 返回 `stream=True`。面试话术：SSE 单向、基于 HTTP、浏览器自动重连；WebSocket 双向、独立协议，聊天室这类双向场景才需要。
+- 验证：25 个单元测试全过（新增 4 个 SSE 测试）。
