@@ -190,6 +190,7 @@ python3 scripts/api_server.py --port 8000
 | GET | `/health` | 健康检查 |
 | GET | `/memory` | 查看 history / memory / trace 摘要 |
 | POST | `/agent` | 提交问题，返回 `answer` + `trace` + `history_turns` |
+| POST | `/agent/stream` | SSE 流式返回：`delta` 事件逐块推送答案，`done` 事件带 `trace` + `history_turns` |
 
 CMD 调用示例：
 
@@ -205,6 +206,29 @@ curl -X POST http://127.0.0.1:8000/agent -H "Content-Type: application/json" -d 
 ```
 
 服务级共享同一个 Agent 实例，所以多次请求之间能保留对话历史和短期记忆。
+
+SSE 流式调用（curl `-N` 关闭缓冲，能看到逐块到达）：
+
+```bash
+curl -N -X POST http://127.0.0.1:8000/agent/stream \
+  -H "Content-Type: application/json" \
+  -d "{\"question\":\"计算 12*(3+4)\"}"
+```
+
+输出形如：
+
+```text
+event: delta
+data: {"delta": "计算结"}
+
+event: delta
+data: {"delta": "果是 84。"}
+
+event: done
+data: {"trace": [...], "history_turns": 1}
+```
+
+`delta` 片段按字符切块（`--stream-chunk` 控制块大小，`--stream-delay` 控制间隔），拼接后与 `/agent` 的完整答案一致。这是**应用层流式**——答案由 Agent 一次性生成后再分块推送；真正的 token 级流式需要 LLM 支持并返回 `stream=True`，属于后续可扩展点。教学价值在于讲清 SSE 协议（单向、基于 HTTP、自动重连）与 WebSocket（双向、独立协议）的区别。
 
 ## Agent 评测（W3 Day 15）
 
@@ -250,9 +274,10 @@ python scripts/compare_rag_agent.py
 - [x] Agent HTTP API 小工具（W3 Day 14）
 - [x] Agent 评测 + 第三周周报（W3 Day 15）
 - [x] CV 作品集：灾难性遗忘 + ViT-MNIST + 消融实验（W3 Day 16）
+- [x] SSE 流式输出接口 `/agent/stream`（W4 Day 18）
 - [ ] 论文卡片（W9）
 - [ ] 完整仓库 + 简历 + 投递（W12）
 
 ## 下一步
 
-按 `WEEK1.md` 逐天推进。W3 剩：PyTorch MNIST（Day 16）→ 休息补漏（Day 17）。W4 进入本地部署与更复杂评测。每天结束前 commit，周五写三行周报。
+按 `WEEK1.md` 逐天推进。W4 进入本地部署与更复杂评测：SSE 流式输出（Day 18）→ 多步工具调用（Day 19）→ 容器化（Day 20）→ 部署实测（Day 21）→ 评测扩展 + 周报（Day 22）→ CV 论文精读（Day 23）。每天结束前 commit，周五写三行周报。
