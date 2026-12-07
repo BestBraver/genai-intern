@@ -1,0 +1,85 @@
+{
+  "note": "Agent 决策评测集。need_search 表示是否需要检索知识库；expected_tools 是期望的工具集合；answer_expect 是答案应包含的关键词。",
+  "cases": [
+    {
+      "id": "kb_rag",
+      "question": "RAG 是什么",
+      "kind": "知识库问答",
+      "need_search": true,
+      "expected_tools": ["knowledge_search"],
+      "answer_expect": ["知识库中找到"]
+    },
+    {
+      "id": "kb_overlap",
+      "question": "overlap 和重叠有什么区别",
+      "kind": "知识库问答",
+      "need_search": true,
+      "expected_tools": ["knowledge_search"],
+      "answer_expect": ["知识库中找到"]
+    },
+    {
+      "id": "kb_store",
+      "question": "知识库里讲了哪些向量模型",
+      "kind": "知识库问答",
+      "need_search": true,
+      "expected_tools": ["knowledge_search"],
+      "answer_expect": ["知识库中找到"]
+    },
+    {
+      "id": "smalltalk",
+      "question": "你好",
+      "kind": "寒暄",
+      "need_search": false,
+      "expected_tools": [],
+      "answer_expect": ["我理解你的问题是"]
+    },
+    {
+      "id": "calculator",
+      "question": "计算 12*(3+4)",
+      "kind": "工具调用-计算",
+      "need_search": false,
+      "expected_tools": ["calculator"],
+      "answer_expect": ["84"]
+    },
+    {
+      "id": "current_time",
+      "question": "现在几点",
+      "kind": "工具调用-时间",
+      "need_search": false,
+      "expected_tools": ["current_time"],
+      "answer_expect": ["当前时间是"]
+    },
+    {
+      "id": "thanks",
+      "question": "谢谢你的帮助",
+      "kind": "寒暄",
+      "need_search": false,
+      "expected_tools": [],
+      "answer_expect": ["我理解你的问题是"]
+    },
+    {
+      "id": "opinion_rag",
+      "question": "RAG 的全称是 Retrieval-Augmented Generation，你觉得这个名字取得好吗？",
+      "kind": "误调用陷阱-观点题",
+      "need_search": false,
+      "expected_tools": [],
+      "answer_expect": ["我理解你的问题是"]
+    },
+    {
+      "id": "kb_function_calling",
+      "question": "function calling 是什么",
+      "kind": "知识库问答-无关键词",
+      "need_search": true,
+      "expected_tools": ["knowledge_search"],
+      "answer_expect": ["知识库中找到"]
+    },
+    {
+      "id": "kb_embedding",
+      "question": "向量维度应该选多少",
+      "kind": "知识库问答-无关键词",
+      "need_search": true,
+      "expected_tools": ["knowledge_search"],
+      "answer_expect": ["知识库中找到"]
+    }
+  ]
+}
