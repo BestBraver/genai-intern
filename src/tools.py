@@ -1,0 +1,171 @@
+"""工具注册表与内置工具：全部只用 Python 标准库。"""
+import ast
+import operator
+from datetime import datetime
+
+from . import embeddings
+from .vectorstore import VectorStore
+
+_BINOPS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.Pow: operator.pow,
+}
+_UNARYOPS = {
+    ast.UAdd: operator.pos,
+    ast.USub: operator.neg,
+}
+
+
+def _safe_eval(node):
+    if isinstance(node, ast.Expression):
+        return _safe_eval(node.body)
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+        return node.value
+    if isinstance(node, ast.BinOp) and type(node.op) in _BINOPS:
+        return _BINOPS[type(node.op)](_safe_eval(node.left), _safe_eval(node.right))
+    if isinstance(node, ast.UnaryOp) and type(node.op) in _UNARYOPS:
+        return _UNARYOPS[type(node.op)](_safe_eval(node.operand))
+    raise ValueError("只支持数字和 + - * / ** 运算")
+
+
+def calculator(expression):
+    """安全算术：用 ast 解析，不用 eval。"""
+    value = _safe_eval(ast.parse(expression, mode="eval"))
+    return {"expression": expression, "result": value}
+
+
+def current_time():
+    return {"now": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+
+
+def knowledge_search(query, top_k=3):
+    """把已有 RAG 检索层包装成工具。"""
+    try:
+        store = VectorStore.load()
+        hits = store.search(embeddings.embed_query(query), top_k)
+        return [
+            {
+                "source": item["meta"].get("source", ""),
+                "score": round(score, 4),
+                "text": item["text"][:300],
+            }
+            for item, score in hits
+        ]
+    except Exception as exc:
+        return {"error": f"知识库检索失败：{exc}"}
+
+
+class ToolRegistry:
+    def __init__(self):
+        self._tools = {}
+        self.memory = {}
+
+    def register(self, name, description, parameters, func):
+        self._tools[name] = {
+            "name": name,
+            "description": description,
+            "parameters": parameters,
+            "func": func,
+        }
+
+    def list_schemas(self):
+        """OpenAI 兼容的 tools 字段格式。"""
+        return [
+            {
+                "type": "function",
+                "function": {
+                    "name": tool["name"],
+                    "description": tool["description"],
+                    "parameters": tool["parameters"],
+                },
+            }
+            for tool in self._tools.values()
+        ]
+
+    def list_brief(self):
+        return [
+            {
+                "name": tool["name"],
+                "description": tool["description"],
+                "parameters": tool["parameters"],
+            }
+            for tool in self._tools.values()
+        ]
+
+    def call(self, name, arguments=None):
+        if name not in self._tools:
+            return {"error": f"未注册工具：{name}"}
+        args = arguments or {}
+        if not isinstance(args, dict):
+            return {"error": "arguments 必须是对象"}
+        try:
+            return self._tools[name]["func"](**args)
+        except TypeError as exc:
+            return {"error": f"参数不匹配：{exc}"}
+        except Exception as exc:
+            return {"error": f"工具执行失败：{exc}"}
+
+
+def build_default_registry(memory_store=None):
+    memory_store = memory_store if memory_store is not None else {}
+    registry = ToolRegistry()
+    registry.memory = memory_store
+
+    registry.register(
+        "calculator",
+        "计算数学表达式，支持 + - * / ** 和括号。输入 expression 是字符串表达式。",
+        {
+            "type": "object",
+            "properties": {
+                "expression": {"type": "string", "description": "例如 12*(3+4)"}
+            },
+            "required": ["expression"],
+        },
+        calculator,
+    )
+    registry.register(
+        "current_time",
+        "获取今天的日期和当前时间。不需要参数。",
+        {"type": "object", "properties": {}},
+        current_time,
+    )
+    registry.register(
+        "knowledge_search",
+        "在本地知识库中检索与问题相关的资料片段。用于回答项目文档、RAG、Embedding 等知识库内的问题。",
+        {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "检索问题"},
+                "top_k": {"type": "integer", "description": "返回片段数量，默认 3"},
+            },
+            "required": ["query"],
+        },
+        knowledge_search,
+    )
+    registry.register(
+        "remember",
+        "把一条信息写入短期记忆，供后续对话使用。key 是名称，value 是内容。",
+        {
+            "type": "object",
+            "properties": {
+                "key": {"type": "string", "description": "记忆名称"},
+                "value": {"type": "string", "description": "记忆内容"},
+            },
+            "required": ["key", "value"],
+        },
+        lambda key, value: memory_store.__setitem__(key, value) or {"status": "ok", "key": key, "value": value},
+    )
+    registry.register(
+        "recall",
+        "从短期记忆中读取指定名称的信息。",
+        {
+            "type": "object",
+            "properties": {"key": {"type": "string", "description": "记忆名称"}},
+            "required": ["key"],
+        },
+        lambda key: {"key": key, "value": memory_store.get(key, "")},
+    )
+    return registry
