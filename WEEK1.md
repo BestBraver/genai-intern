@@ -1,8 +1,8 @@
-# 第一周逐日清单（80% GenAI / 20% CV）
+# 12 周逐日清单（80% GenAI / 20% CV）
+
+> 文件名沿用 `WEEK1.md`，实际记录 W1–W3。规则不变：每天结束前 commit；周五写三行周报；周六上午固定 CV 4 小时。
 
 目标：W3 结束时产出一个能跑的 API 小工具 + 一张 PyTorch 训练日志截图。
-
-规则：每天结束前 commit；周五写三行周报；周六上午固定 CV 4 小时。
 
 ## Day 1 周一｜环境 + 跑通骨架（4h）
 
@@ -68,6 +68,7 @@
 | Day 1 | 300 | 50 | 3 | 基线 |
 | Day 2 | 150 | 50 | 5 | 切分更细，chunk 增加 |
 | Day 2 | 150 | 80 | 5 | 段落短于 chunk_size，overlap 未生效 |
+
 ## Day 3 记录（2026-11-30）
 
 - 目标：接入真实 API，对比 mock 与真实回答。
@@ -86,10 +87,13 @@
 - TOP_K=5 实验：overlap 题 recall 从 0 变为 1；整体 recall@5 = 0.95，answer_hit 仍 0.9。证明增大 k 解决检索层，但该片段排第 5 位未被 mock 生成使用，hit 不变 —— 两层问题依次暴露。
 - 负样本"Embedding 模型"recall=0/hit=0 为正确表现，不需修。
 
+## 第一周周报（2026-11-30 ~ 12-05）
 
+**做了什么**：Day 1–5 跑通 RAG 全链路（加载→切分→Embedding→向量库→检索→生成→评测），建公开仓库并积累 8+ commit；评测集从 5 条扩到 20 条，做了 chunk 参数、context 数量、TOP_K 三组对比实验。
 
+**卡在哪**：真实 API 中转站先限流后封禁上游通道，全程用 mock 模式完成；远程服务器被校园网网关拦截，无法直连 GitHub，最终用网页版提交解决。
 
-
+**下周改什么**：找到可用的 API 或本地模型接入真实生成，把 recall/hit 拆开对比；扩充知识库文档让评测更有区分度；启动 CV 副线跑通 PyTorch 训练循环。
 
 ## Day 6 记录（2026-12-05）
 
@@ -100,6 +104,7 @@
 - 指标：recall@3=0.9，answer_hit=0.9，与 mock 相同 —— answer_hit 是关键词匹配，衡量覆盖度而非语言质量。
 - 三层差异：正常问题（拼接原文 vs 自然语言重组）、引用习惯（无 vs 标注[1]）、证据不足（输出（无资料） vs 明确说资料中没有提到且不编造）。
 - 结论：真实模型的拒答能力是 mock 看不到的；评测集关键词覆盖率不足，Day 7 需扩充难例。
+
 ## Day 7 记录（2026-12-05）
 
 - 目标：扩充知识库 + 升级评测集，解决 answer_hit 区分度不足。
@@ -110,6 +115,7 @@
 - 暴露两类问题：① 检索层——文档变多后 hash embedding 从 21 chunk 中挑错片段（如 RAG 英文全称 recall=0）；② 生成层——模型换了说法，关键词匹配未识别（如向量库为何快 recall=1 hit=0）。
 - 反例：answer_hit 题 recall=0 但 hit=1，模型凭自身知识答对，说明关键词评测无法区分答案来自检索还是模型记忆。
 - 结论：评测集设计决定能看到什么问题；本地 hash embedding 是检索层瓶颈，下一步考虑真实 embedding。
+
 ## Day 8 记录（2026-12-06）
 
 - 目标：用 LangChain 对照手写实现，理解框架封装了什么。
@@ -119,6 +125,7 @@
 - 何时用手写 vs 框架：学习阶段和需要掌控细节时用手写；快速原型和生产（流式/异步/可观测）用框架。
 - 面试话术：两种都实现过，知道 LangChain 每步对应底层什么操作，能判断何时该用何时不该用。
 - 注：框架版需装 langchain 等依赖，未在本机安装；对照表和代码语法已验证，理解封装关系即达成目标。
+
 ## Day 9 记录（2026-12-06）
 
 - 目标：优化检索层，对比本地 embedding 改进与真实 embedding 的效果。
@@ -146,3 +153,166 @@
 **卡在哪**：原 xdapi 中转站全通道封禁，换 DeepSeek 后需充值；远程 embeddings.py 未同步导致 404；recall>hit 一度误判为生成层问题，实为负样本评测口径缺陷。
 
 **下周改什么**：W3 进入 Agent——工具调用（function calling）、多轮对话状态、简单记忆；补 CV 副线 PyTorch MNIST 训练循环（本周 20% 未执行）；评测集再加推理类难例，保持区分度。
+
+---
+
+## 第三周逐日清单（Day 11–Day 17）
+
+目标：产出一个**能跑的 API 小工具**（Agent + HTTP 接口）+ 一张 **PyTorch 训练日志截图**。
+
+## Day 11 周一｜Agent 工具调用骨架（4h）
+
+- [x] 实现 `src/tools.py`：工具注册表、参数 schema、统一执行入口
+- [x] 内置工具：`calculator` / `current_time` / `knowledge_search` / `remember` / `recall`
+- [x] 实现 `src/agent.py`：模型输出 JSON 或原生 `tool_calls` → 解析 → 执行工具 → 回填结果 → 生成最终回答
+- [x] 无 API_KEY 时用规则 mock 演示工具调用；有 API_KEY 时走真实模型
+- [x] 写 `tests/test_agent.py`，验证工具执行和调用轨迹
+
+完成判定：`python scripts/agent.py --mock "计算 12*(3+4)"` 能输出 84，并打印工具调用轨迹。
+
+## Day 11 记录（2026-12-07）
+
+- 目标：把 RAG 从固定工作流升级成 Agent 最小闭环——模型决定是否调用工具，应用执行工具并回填结果。
+- 交付：`src/tools.py` + `src/agent.py` + `scripts/agent.py` + `tests/test_agent.py`。
+- 工具注册表：`register` / `list_schemas` / `call`，schema 直接兼容 OpenAI `tools` 字段。
+- 内置工具：`calculator`（ast 安全算术，不用 eval）、`current_time`、`knowledge_search`、`remember` / `recall`。
+- Agent 循环：system prompt 注入工具清单和短期记忆 → 模型输出 `tool_calls` 或 JSON → 执行工具 → 结果回填 → 生成 final。
+- 双协议：真实模型支持 `tools` 时走原生 function calling；不支持时 `llm.chat()` 自动降级为纯文本 JSON 模式；本地无 key 时用规则 mock，零依赖可演示。
+- 验证：8 个单元测试全过；`python scripts/agent.py --mock "计算 12*(3+4)"` 输出“计算结果是 84”，并打印 1 条 calculator 轨迹。
+- 面试话术：Agent = 模型 + 工具 + 状态机；工作流是人事先写死步骤，Agent 是模型决定下一步。工具描述决定模型是否会调用，trace 决定能否调试。
+- 本地 `.env` 当前没有 API_KEY，所以本地验证走 mock；远程服务器有 key，后续用 `python3 scripts/agent.py "计算 12*(3+4)"` 验证真实模型。
+- 远程排障：远程当前连不上 DeepSeek / 智谱 API（`Errno 111 Connection refused`），导致 `test_full_pipeline` 失败。修复策略：单元测试强制离线（`tests/test_smoke.py` patch 掉外部 API），同时 `llm.generate()` 和 `Agent._call_llm()` 在网络异常时打印 warning 并回退 mock。这样 8 个测试不依赖外网，真实 API 仍可用脚本单独验证。
+
+## Day 12 周二｜多轮对话 + 简单记忆（4h）
+
+- [x] 给 `Agent` 增加 `history`：保留最近 N 轮对话
+- [x] 增加 `remember` / `recall` 工具，用字典模拟短期记忆
+- [x] 让 system prompt 注入当前记忆摘要
+- [x] 测试两轮对话：先记住信息，再问回来
+
+完成判定：能说清短期记忆、工具结果、对话历史三者区别。
+
+## Day 12 记录（2026-12-07）
+
+- 目标：让 Agent 从"单轮问答"变成"持续对话"，并区分三种状态。
+- 三层状态：
+  - `history`：对话历史，最近 N 轮 user/assistant 消息，控制上下文长度；
+  - `tools.memory`：键值短期记忆，跨轮保留，注入 system prompt；
+  - `trace`：本轮工具调用轨迹，只用于调试，不回灌给模型。
+- 改进 `RuleBasedMockLLM`：不再靠正则硬猜 system 里的第一对 key/value，而是解析 `__MEMORY__` JSON，支持"方向是什么 / 我的方向是什么 / 方向呢"三种问法。
+- `remember` 工具返回值增加 `value`，mock 能直接说"已记住：方向 = GenAI"。
+- 新增 `Agent.state_summary()` 和 `Agent.clear()`，给交互式脚本查看/清空状态。
+- 新增 `scripts/agent_chat.py`：交互式多轮演示，支持 `exit` / `/memory` / `/history` / `/clear`。
+- 验证：12 个单元测试全过；交互演示两轮输出：
+  - 第一轮：`已记住：方向 = GenAI`
+  - 第二轮：`你之前告诉我：方向 是 GenAI`
+- 面试话术：history 解决"刚才说了什么"，memory 解决"记住的关键事实"，trace 解决"模型为什么这么决策"。三者混在一起会导致上下文膨胀和调试困难。
+
+## Day 13 周三｜Agent 版 RAG（4h）
+
+- [x] 把 `knowledge_search` 接成真正的 RAG 工具
+- [x] 对比：普通 RAG 直接检索 vs Agent 自主决定是否检索
+- [x] 设计 2 个问题：一个需要检索，一个不需要检索
+- [x] 记录 Agent 是否误调用工具
+
+完成判定：能讲清 Agent 与工作流的差别——谁决定下一步。
+
+## Day 13 记录（2026-12-07）
+
+- 目标：把检索从"每次都做的工作流步骤"变成"模型可自主选择的工具"。
+- 新增 `scripts/compare_rag_agent.py`，离线对比普通 RAG 和 Agent 的决策差异。
+- 两个测试问题：
+  - "RAG 是什么"（知识库问答，应该检索）；
+  - "你好"（寒暄，不应该检索）。
+- 普通 RAG 对两个问题都固定检索 3 条片段；Agent 只在第一个问题调用 `knowledge_search`。
+- 决策结果写入 `data/eval/agent_decision.json`：2/2 正确，false_positive=0，false_negative=0。
+- 修复 mock 对列表型工具结果的解析：之前只找 `{...}`，现在也支持 `[...]`，否则知识库检索结果会被误读成 null。
+- 验证：14 个单元测试全过；对比脚本输出决策正确率 1.0。
+- 误调用定义：不该检索却检索 = false_positive；该检索却没检索 = false_negative。Day 15 会扩展到 10 条评测题。
+- 面试话术：工作流是人事先写死"先检索再生成"；Agent 是模型根据问题决定下一步。前者稳定可预测，后者更灵活但必须靠评测集盯住误调用。
+
+## Day 14 周四｜API 小工具（4h）
+
+- [x] 用标准库 `http.server` 暴露 `/agent` 接口
+- [x] 支持 POST JSON：`{"question": "..."}`
+- [x] 返回 `answer` + `trace`
+- [x] 写 `scripts/api_server.py` 和一个最小 curl 测试
+
+完成判定：本地起服务后，curl 能拿到 Agent 回答。
+
+## Day 14 记录（2026-12-07）
+
+- 目标：把命令行 Agent 包成真正可调用的 HTTP 小工具，零第三方依赖。
+- 新增 `scripts/api_server.py`：
+  - `GET /health` 健康检查，返回 `{"status":"ok"}`；
+  - `GET /memory` 查看当前 Agent 的三层状态摘要；
+  - `POST /agent` 接受 `{"question":"..."}`，返回 `answer` + `trace` + `history_turns`；
+  - `OPTIONS` 预检 + CORS 头，方便以后接网页。
+- 服务级共享一个 Agent 实例，所以 HTTP 请求之间能保留对话历史和短期记忆。
+- 新增 `tests/test_api.py`：线程里启动服务（port=0 自动分配），用 urllib 验证健康检查、正常问答、空问题 400、跨请求记忆共享。
+- 验证：18 个单元测试全过；API 测试覆盖 5 次真实 HTTP 请求。
+- CMD 调用示例：
+  - `echo {"question":"计算 12*(3+4)"} > req.json`
+  - `curl -X POST http://127.0.0.1:8000/agent -H "Content-Type: application/json" -d @req.json`
+- 面试话术：标准库 `http.server` 足够做原型；关键是接口契约（输入输出 JSON）、状态码（400/404/500）、共享状态（同一个 Agent 实例）这三件事。
+
+## Day 15 周五｜Agent 评测 + 周报（4h）
+
+- [x] 设计 10 条 Agent 评测题：计算 / 时间 / 知识库 / 无需工具 / 误调用
+- [x] 统计工具调用准确率、最终答案正确率
+- [x] 写第三周前半周周报
+- [x] 整理 GitHub README
+
+完成判定：有一张 Agent 评测表，知道失败案例属于哪类。
+
+## Day 15 记录（2026-12-07）
+
+- 目标：给 Agent 建立可量化的评测表，像 W2 的 RAG 两层评测那样，用数据驱动决策层改进。
+- 评测集：`data/eval/agent_cases.json`，10 条，分三类标签——`need_search`（是否该检索）、`expected_tools`（期望工具集合）、`answer_expect`（答案关键词）。
+- 三类指标（由 `scripts/compare_rag_agent.py` 统计）：
+  - 检索决策准确率：是否调用 `knowledge_search`；
+  - 工具选择准确率：实际工具集合与期望完全一致；
+  - 答案正确率：回答包含预期关键词。
+  - 误调用分 `false_positive`（不该检索却检索）和 `false_negative`（该检索却没检索）。
+- 基线（10 题）：三类指标全部 0.7，false_positive=1，false_negative=2。
+- 失败案例归类：
+  - `opinion_rag`：问题里出现 "RAG" 但只问观点，不该检索 → false_positive；
+  - `kb_function_calling`、`kb_embedding`：知识库有答案，但问题没出现"知识库/RAG/overlap"关键词 → false_negative。
+- 改进：扩展 `src/agent.py` 的 `knowledge_keywords`，加入 `function calling` / `函数调用` / `向量` / `embedding` / `chunk` / `切分`。
+- 复测：三类指标全部 0.9，false_negative 清零，false_positive 保留 1 个。
+- 刻意保留的已知缺陷：关键词规则无法识别"提了 RAG 但只问观点"这类问题，`opinion_rag` 仍误检索。这不是数据造假，是真实模型的边界——真实 LLM 靠语义理解而非关键词表，但也需要评测集持续盯住误调用。
+- 验证：21 个单元测试全过；决策记录写入 `data/eval/agent_decision.json`。
+- 面试话术：Agent 评测不能只看答案对不对，要拆成"决策层（该不该调工具）+ 执行层（调得对不对）+ 结果层（答得对不对）"，否则工具调错但答案碰巧蒙对时会误判。
+
+## Day 16 周六上午｜CV 副线：整理已有 PyTorch 作品集（4h）
+
+- [x] 盘点已有 PyTorch 项目（发现 D 盘 PyCharm 里已有完整系列）
+- [x] 精选代码 / 结果图 / 小权重，排除 43M 大权重
+- [x] 写作品集卡片：项目背景、实验设计、面试话术、与主线呼应
+- [x] 更新 README 与里程碑
+
+完成判定：有一个能讲清的 CV 作品集卡片，能讲训练循环五步。
+
+## Day 16 记录（2026-12-07）
+
+- 原计划从零跑 MNIST，盘点后发现已有更完整的积累，改为整理而非重做。
+- 已有项目位置（都在 D 盘 PyCharm，不在工作区）：
+  - `D:\PyCharm\PythonProject1`：灾难性遗忘系列——`train_forgetting.py`（ResNet-18 + CIFAR-10，基线 79.92%）、`train_forgetting_ewc.py`、`train_forgetting_replay.py`、`train_forgetting_isolation.py`、`mnist_continual.py`（MNIST 0-4/5-9 双任务 + 特征图可视化）、`mnist_compare.py`；另有 Transformer 消融实验 `transformer_ablation.py` 系列，1500 步 × 3 种子、8 组消融，`ablation_summary.md` 含 p 值显著性。
+  - `D:\PyCharm\vit_mnist`：从零手写 ViT 跑 MNIST（patch embedding / CLS / 位置编码 / encoder / MLP head），含 notebook 与 `vit_task_A.pth`。
+- 整理进 `cv-portfolio/`：`continual-learning/`（代码 + 结果图 + 消融摘要）和 `vit-mnist/`（README + notebook + 564K 权重）。43M 级 `model_task_*.pth` 未提交——体积过大且无法验证，需重训。
+- 卡片写法：突出"训练循环五步 + 对比实验设计 + 显著性检验"，并刻意和主线呼应——RAG 的 recall/hit 两层拆解 vs 遗忘实验的 Acc_before/Acc_after；三轮 embedding 对比 vs 四种抗遗忘方法对比；temperature=0 vs 3 种子误差棒。
+- 面试话术写在 `cv-portfolio/README.md`，30 秒版可直接背。
+- 数据严谨性：各抗遗忘方法的最终准确率未持久化成文本，卡片只写能确证的基线 79.92% 与实验设计，不编造数字；精确数字可重跑脚本获得。
+- 下一步：CV 副线进入"读 2 篇 CV 论文"阶段（W9 论文卡片）。
+
+## Day 17 周日
+
+- [ ] 休息；或补做本周没完成的一项
+
+## 第三周周报（2026-12-07 ~ 12-13）
+
+**做了什么**：Agent 从工具调用骨架做到可部署服务——`src/tools.py` 工具注册表 + 5 个内置工具，`src/agent.py` 多轮循环与三层状态（history/memory/trace），`scripts/agent_chat.py` 交互演示，`scripts/compare_rag_agent.py` Agent vs 固定工作流对比，`scripts/api_server.py` 标准库 HTTP 接口。Day 15 建立 10 题 Agent 评测集，用数据驱动扩展检索关键词，三类指标从 0.7 提升到 0.9。单元测试从 8 个增至 21 个，全部通过。
+
+**卡在哪**：远程服务器连不上 DeepSeek / 智谱 API（`Errno 111 Connection refused`），已改成单元测试强制离线、线上脚本遇网络异常自动回退 mock；PowerShell 里 `echo {...} > req.json` 语法不兼容，改用 Python 生成 UTF-8 JSON 文件；mock 决策依赖关键词表，`opinion_rag` 观点题仍误检索，保留为已知缺陷。
+
+**下周改什么**：W4 进入本地部署与更复杂评测——把 API 服务容器化或加流式输出；Agent 评测集继续加多步工具调用案例。CV 副线本周通过整理已有项目（Day 16）补足，W4 起进入论文精读，为 W9 论文卡片做准备。
