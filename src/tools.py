@@ -103,8 +103,9 @@ class ToolRegistry:
             return {"error": "arguments 必须是对象"}
         try:
             return self._tools[name]["func"](**args)
-        except TypeError as exc:
-            return {"error": f"参数不匹配：{exc}"}
+        except TypeError:
+            expected = list(self._tools[name]["parameters"].get("properties", {}))
+            return {"error": f"参数不匹配：期望 {expected}，收到 {list(args)}"}
         except Exception as exc:
             return {"error": f"工具执行失败：{exc}"}
 
