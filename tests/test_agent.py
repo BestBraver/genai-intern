@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from src.agent import Agent, RuleBasedMockLLM
+from src.agent import Agent, MultiStepMockLLM, RuleBasedMockLLM
 from src.tools import build_default_registry, calculator
 
 
@@ -104,6 +104,108 @@ class AgentTest(unittest.TestCase):
         result = agent.run("RAG 的全称是 Retrieval-Augmented Generation，你觉得这个名字取得好吗？")
         tools = [item["tool"] for item in result["trace"]]
         self.assertIn("knowledge_search", tools)
+
+    # ---------- Day 19：多步工具调用 ----------
+    def test_multi_step_chain_order(self):
+        """连续调用 3 个工具，顺序必须是 calculator → remember → recall。"""
+        script = [
+            {"call": "calculator", "args": {"expression": "12*(3+4)"}},
+            {
+                "call": "remember",
+                "args": lambda r: {"key": "k", "value": str(r[0]["result"])},
+            },
+            {"call": "recall", "args": lambda r: {"key": r[1]["key"]}},
+            {"final": "done"},
+        ]
+        agent = Agent(llm_client=MultiStepMockLLM(script))
+        result = agent.run("先算再记再读")
+        self.assertEqual(
+            [item["tool"] for item in result["trace"]],
+            ["calculator", "remember", "recall"],
+        )
+        self.assertEqual(len(result["trace"]), 3)
+        self.assertEqual(result["answer"], "done")
+
+    def test_multi_step_data_dependency(self):
+        """第 2 步参数必须来自第 1 步结果，不能写死。"""
+        script = [
+            {"call": "calculator", "args": {"expression": "6*7"}},
+            {
+                "call": "remember",
+                "args": lambda r: {"key": "prod", "value": str(r[0]["result"])},
+            },
+            {"final": "done"},
+        ]
+        agent = Agent(llm_client=MultiStepMockLLM(script))
+        result = agent.run("算一下再记下来")
+        self.assertEqual(result["trace"][0]["result"]["result"], 42)
+        self.assertEqual(result["trace"][1]["arguments"]["value"], "42")
+        self.assertEqual(agent.tools.memory["prod"], "42")
+
+    def test_multi_step_stops_at_max_steps(self):
+        """达到最大步数就停，不会无限调用工具。"""
+        script = [
+            {"call": "calculator", "args": {"expression": "1+1"}},
+            {"call": "calculator", "args": {"expression": "2+2"}},
+            {"final": "不该走到这里"},
+        ]
+        agent = Agent(llm_client=MultiStepMockLLM(script), max_steps=2)
+        result = agent.run("连算两步")
+        self.assertEqual(len(result["trace"]), 2)
+        self.assertIn("最大步数", result["answer"])
+
+    def test_tool_error_propagates_to_next_step(self):
+        """工具失败要能被下一步看到，不能静默吞掉。"""
+        script = [
+            {"call": "calculator", "args": {"expression": "1+1"}},
+            {"call": "remember", "args": {"wrong_key": "x"}},
+            {"final": lambda r: f"失败：{r[1].get('error', '')}"},
+        ]
+        agent = Agent(llm_client=MultiStepMockLLM(script))
+        result = agent.run("算完记下来")
+        self.assertIn("error", result["trace"][1]["result"])
+        self.assertIn("失败", str(result["answer"]))
+
+    def test_native_multiple_tool_calls_no_duplicate_assistant_message(self):
+        """一次响应带多个 tool_calls 时，assistant 消息只能追加一次。"""
+        class TwoToolCallLLM:
+            def __init__(self):
+                self.snapshots = []
+
+            def __call__(self, messages, tools=None, temperature=0):
+                self.snapshots.append(list(messages))
+                if any(m.get("role") == "tool" for m in messages):
+                    return {"role": "assistant", "content": '{"final": "done"}'}
+                return {
+                    "role": "assistant",
+                    "tool_calls": [
+                        {
+                            "id": "c1",
+                            "function": {
+                                "name": "calculator",
+                                "arguments": '{"expression": "1+1"}',
+                            },
+                        },
+                        {
+                            "id": "c2",
+                            "function": {
+                                "name": "calculator",
+                                "arguments": '{"expression": "2+2"}',
+                            },
+                        },
+                    ],
+                }
+
+        llm_client = TwoToolCallLLM()
+        agent = Agent(llm_client=llm_client)
+        result = agent.run("一次调用两个工具")
+        self.assertEqual(len(result["trace"]), 2)
+        # 第 2 轮看到的 messages 里，带 tool_calls 的 assistant 消息应只有 1 条
+        second_round = llm_client.snapshots[1]
+        calls = [m for m in second_round if m.get("role") == "assistant" and m.get("tool_calls")]
+        self.assertEqual(len(calls), 1)
+        tool_msgs = [m for m in second_round if m.get("role") == "tool"]
+        self.assertEqual(len(tool_msgs), 2)
 
 
 if __name__ == "__main__":
