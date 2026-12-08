@@ -61,6 +61,30 @@ def _extract_memory(messages):
     return parsed if isinstance(parsed, dict) else {}
 
 
+def _tool_results(messages):
+    """按回填顺序取出所有工具结果，供多步 mock 决定下一步。
+
+    兼容两种回填格式：
+      - 原生 function calling：role=tool 的消息，content 是结果 JSON
+      - JSON 文本协议：role=user 的消息，形如「工具 X 的结果：{...}。请基于结果回答...」
+    """
+    results = []
+    for message in messages:
+        role = message.get("role")
+        content = message.get("content", "")
+        if role == "tool":
+            parsed = _parse_json(content)
+            if parsed is not None:
+                results.append(parsed)
+        elif role == "user":
+            match = re.search(r"的结果：(.*?)。请基于结果回答", content, re.S)
+            if match:
+                parsed = _parse_json(match.group(1))
+                if parsed is not None:
+                    results.append(parsed)
+    return results
+
+
 class RuleBasedMockLLM:
     """无 API_KEY 时的确定性 mock，只用来演示工具调用协议。"""
 
@@ -145,6 +169,42 @@ class RuleBasedMockLLM:
         }
 
 
+class MultiStepMockLLM:
+    """脚本驱动的多步 mock，用来演示「结果回填 → 下一步决策」。
+
+    真实模型靠读 messages 里的工具结果决定下一步；这里把这个能力写成显式脚本。
+    script 的每一项是：
+      {"call": "工具名", "args": dict 或 callable(results)}
+      {"final": 字符串 或 callable(results)}
+
+    callable 能拿到此前所有工具结果（按发生顺序），因此可以构造**数据依赖链**：
+    第 2 步的参数来自第 1 步的结果，第 3 步又依赖第 2 步。步数由已回填的结果数
+    决定，和 Agent 的循环天然对齐，不需要 mock 自己维护计数器。
+    """
+
+    def __init__(self, script):
+        self.script = script
+
+    def __call__(self, messages, tools=None, temperature=0):
+        results = _tool_results(messages)
+        index = min(len(results), len(self.script) - 1)
+        action = self.script[index]
+
+        if "call" in action:
+            args = action["args"]
+            if callable(args):
+                args = args(results)
+            return _tool_call(action["call"], args)
+
+        final = action.get("final", "")
+        if callable(final):
+            final = final(results)
+        return {
+            "role": "assistant",
+            "content": json.dumps({"final": final}, ensure_ascii=False),
+        }
+
+
 class Agent:
     def __init__(self, tools=None, llm_client=None, max_steps=5, history_limit=6):
         self.tools = tools or build_default_registry()
@@ -211,23 +271,26 @@ class Agent:
         for step in range(1, self.max_steps + 1):
             message = self._call_llm(messages)
 
-            # 原生 function calling：模型返回 tool_calls
-            for call in message.get("tool_calls") or []:
-                function = call.get("function", {})
-                name = function.get("name", "")
-                arguments = _parse_json(function.get("arguments", "{}")) or {}
-                result = self.tools.call(name, arguments)
+            # 原生 function calling：一次响应可能带多个 tool_calls。
+            # assistant 消息只追加一次，后面紧跟全部 tool 结果，才符合 OpenAI 协议。
+            tool_calls = message.get("tool_calls") or []
+            if tool_calls:
                 messages.append(message)
-                messages.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": call.get("id", f"call_{step}"),
-                        "content": json.dumps(result, ensure_ascii=False),
-                    }
-                )
-                self.trace.append({"step": step, "tool": name, "arguments": arguments, "result": result})
-
-            if message.get("tool_calls"):
+                for call in tool_calls:
+                    function = call.get("function", {})
+                    name = function.get("name", "")
+                    arguments = _parse_json(function.get("arguments", "{}")) or {}
+                    result = self.tools.call(name, arguments)
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": call.get("id", f"call_{step}"),
+                            "content": json.dumps(result, ensure_ascii=False),
+                        }
+                    )
+                    self.trace.append(
+                        {"step": step, "tool": name, "arguments": arguments, "result": result}
+                    )
                 continue
 
             # 兼容模式：模型用 JSON 文本表达工具调用或最终回答
