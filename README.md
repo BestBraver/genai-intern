@@ -253,6 +253,24 @@ python scripts/compare_rag_agent.py
 
 基线失败 3 例，扩展 `knowledge_keywords`（加入 `function calling` / `向量` / `embedding` / `chunk` 等）后 `false_negative` 清零；`opinion_rag` 误调用被**刻意保留**为已知缺陷——关键词规则无法做语义理解，评测集的作用是持续盯住这类边界。
 
+## 多步工具调用（W4 Day 19）
+
+```bash
+python scripts/agent_multistep.py --scenario chain   # 正常链：算 → 记 → 读
+python scripts/agent_multistep.py --scenario error   # 工具失败如何传播
+python scripts/agent_multistep.py --scenario limit   # 最大步数截断
+```
+
+单步 Agent 一个问题最多调一次工具；多步 Agent 能连续调用 ≥2 个工具，**前一步结果回填后作为后一步参数**。演示链里 `calculator` 算出 84 → `remember` 把 `"84"` 存成 value → `recall` 按 key 读回 → final 汇总，每一步参数都来自上一步真实结果。
+
+实现要点：
+
+- `MultiStepMockLLM`：脚本驱动的多步 mock，`args` 传 callable 即可读取此前所有工具结果来构造下一步参数；步数由已回填结果数决定，无需内部计数器。
+- `_tool_results(messages)` 兼容原生 `role=tool` 和 JSON 文本协议两种回填格式。
+- 原生 function calling 一次返回多个 `tool_calls` 时，assistant 消息只追加一次、后面紧跟全部 tool 结果，符合 OpenAI 协议。
+
+三类失败点都要能观察到：工具参数错误会作为 `error` 传给下一步（不静默吞掉）；`max_steps` 防止工具互相调用死循环；一次多 tool_calls 时消息不能重复进历史。
+
 ## CV 作品集（20% 副线）
 
 主线之外收录三个此前完成的 PyTorch 项目，目标是"能讲清一个 CV 项目"，详见 `cv-portfolio/README.md`：
@@ -275,9 +293,10 @@ python scripts/compare_rag_agent.py
 - [x] Agent 评测 + 第三周周报（W3 Day 15）
 - [x] CV 作品集：灾难性遗忘 + ViT-MNIST + 消融实验（W3 Day 16）
 - [x] SSE 流式输出接口 `/agent/stream`（W4 Day 18）
+- [x] 多步工具调用 + 数据依赖链 + 失败点演示（W4 Day 19）
 - [ ] 论文卡片（W9）
 - [ ] 完整仓库 + 简历 + 投递（W12）
 
 ## 下一步
 
-按 `WEEK1.md` 逐天推进。W4 进入本地部署与更复杂评测：SSE 流式输出（Day 18）→ 多步工具调用（Day 19）→ 容器化（Day 20）→ 部署实测（Day 21）→ 评测扩展 + 周报（Day 22）→ CV 论文精读（Day 23）。每天结束前 commit，周五写三行周报。
+按 `WEEK1.md` 逐天推进。W4 剩余：容器化（Day 20）→ 部署实测（Day 21）→ 评测扩展 + 周报（Day 22）→ CV 论文自读（Day 23，用户自己安排）。每天结束前 commit，周五写三行周报。
