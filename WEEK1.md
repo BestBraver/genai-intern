@@ -321,24 +321,24 @@
 
 ## 第四周逐日清单（Day 18–Day 24）
 
-目标：把 Agent 服务升级成**能流式输出、可容器化部署**的形态，并把评测从单步扩展到**多步工具调用**；CV 副线启动论文精读。
+目标：把 Agent 服务升级成**能流式输出、可容器化部署**的形态，并把评测从单步扩展到**多步工具调用**。CV 论文改为**用户自主慢读**，不占用逐日带做时间。
 
-- [ ] Day 18 周一｜SSE 流式输出：`POST /agent/stream` 分块推送答案
-- [ ] Day 19 周二｜多步工具调用：Agent 连续调用 ≥2 个工具完成一个任务
+- [x] Day 18 周一｜SSE 流式输出：`POST /agent/stream` 分块推送答案
+- [x] Day 19 周二｜多步工具调用：Agent 连续调用 ≥2 个工具完成一个任务
 - [ ] Day 20 周三｜容器化：写 `Dockerfile` + `.dockerignore`，镜像可构建
 - [ ] Day 21 周四｜本地部署实测：docker run 起服务 + 健康检查 + curl 调用
 - [ ] Day 22 周五｜W4 评测扩展：多步案例进评测集 + 第四周周报
-- [ ] Day 23 周六上午｜CV 论文精读第 1 篇（灾难性遗忘 / EWC 原始论文）
+- [ ] Day 23 周六上午｜CV 论文自读（EWC 原始论文，用户自己安排节奏，不建卡片骨架）
 - [ ] Day 24 周日｜休息；或补做本周没完成的一项
 
 主线验收：能说清 SSE 与 WebSocket 的区别、容器化的价值、多步工具调用的失败点。
 
 ## Day 18 周一｜SSE 流式输出（4h）
 
-- [ ] 给 API 服务新增 `POST /agent/stream`，用 Server-Sent Events 逐块返回答案
-- [ ] 保持与 `/agent` 相同的输入契约（`{"question": "..."}`）和共享 Agent 状态
-- [ ] 事件区分 `delta`（答案片段）与 `done`（trace + 轮数），结束时关闭流
-- [ ] 补 SSE 测试：验证事件顺序、拼接后答案完整、非法请求仍返回 400
+- [x] 给 API 服务新增 `POST /agent/stream`，用 Server-Sent Events 逐块返回答案
+- [x] 保持与 `/agent` 相同的输入契约（`{"question": "..."}`）和共享 Agent 状态
+- [x] 事件区分 `delta`（答案片段）与 `done`（trace + 轮数），结束时关闭流
+- [x] 补 SSE 测试：验证事件顺序、拼接后答案完整、非法请求仍返回 400
 
 完成判定：curl 能看到逐块到达的事件，拼接内容与 `/agent` 一致。
 
@@ -352,3 +352,27 @@
 - curl 实测：`curl -N ... /agent/stream` 看到 delta 事件间隔约 0.1 秒逐块到达，最后 done 带完整 trace，拼接内容为"计算结果是 84。"。
 - 概念澄清：这是**应用层流式**（答案先一次生成再分块推送），不是 token 级真流式；真流式需 LLM 返回 `stream=True`。面试话术：SSE 单向、基于 HTTP、浏览器自动重连；WebSocket 双向、独立协议，聊天室这类双向场景才需要。
 - 验证：25 个单元测试全过（新增 4 个 SSE 测试）。
+
+## Day 19 周二｜多步工具调用（4h）
+
+- [x] 让 Agent 连续调用 ≥2 个工具，前一步结果回填后作为后一步参数
+- [x] 增加 `MultiStepMockLLM`：脚本驱动，能读取已回填的工具结果决定下一步
+- [x] 验证数据依赖链：`calculator` 结果 → `remember` 的 value → `recall` 的 key
+- [x] 覆盖三类失败点：工具参数错误传播、最大步数截断、多 tool_calls 消息去重
+- [x] 写 `scripts/agent_multistep.py`，提供 chain / error / limit 三个演示场景
+
+完成判定：一条命令看到 ≥2 个工具连续调用，且能讲清"结果回填"和"失败点"。
+
+## Day 19 记录（2026-12-08）
+
+- 现状诊断：Agent 的 `run()` 循环本来就支持多步（`max_steps=5`），但 `RuleBasedMockLLM` 只看最后一条 user 消息，一看到"工具结果"就直接返回 final，所以单步 mock 演示不了连续调用。这不是循环的问题，是 mock 的问题。
+- 新增 `MultiStepMockLLM`（`src/agent.py`）：脚本驱动的多步 mock。每项 `{"call": 工具名, "args": dict 或 callable(results)}` 或 `{"final": ...}`。用 `_tool_results(messages)` 按回填顺序取出所有工具结果；步数由已回填结果数量决定，不需要 mock 自己维护计数器。
+- **数据依赖链**是核心：`args` 传 callable 就能拿到此前所有结果。演示里第 1 步 `calculator` 算出 84，第 2 步 `remember` 用 `str(r[0]["result"])` 当 value，第 3 步 `recall` 用第 2 步的 key，final 再汇总——每一步参数都来自上一步真实结果，不是写死的。
+- `_tool_results` 兼容两种回填格式：原生 function calling 的 `role=tool` 消息，和 JSON 文本协议的「工具 X 的结果：{...}。请基于结果回答...」user 消息。这样多步 mock 对真实模型和离线演示都成立。
+- 修了一个真实 bug：原生 function calling 一次返回多个 `tool_calls` 时，旧代码在循环里对每个 call 都 `messages.append(message)`，导致同一条 assistant 消息重复进历史。改成 assistant 消息只 append 一次，后面紧跟全部 tool 结果，符合 OpenAI 协议。
+- 三类失败点（`scripts/agent_multistep.py --scenario ...`）：
+  - `chain`：正常链，3 次工具调用；
+  - `error`：第 2 步 `remember` 故意漏传 value，工具返回 error，第 3 步能看到错误并降级回答——失败要能被观察到，不能静默吞掉；
+  - `limit`：`max_steps=2` 时走不完链，返回"达到最大步数"——防止工具互相调用导致死循环。
+- 顺手改进 `ToolRegistry.call` 的参数错误提示：原来直接抛 lambda 内部名，现在输出「期望 ['key','value']，收到 ['wrong_key']」，演示更干净。
+- 验证：30 个单元测试全过（新增 5 个），三个演示场景实测输出符合预期。
