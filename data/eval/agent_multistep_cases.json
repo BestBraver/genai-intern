@@ -1,0 +1,138 @@
+{
+  "note": "Day 22 多步工具调用评测集。script 用声明式占位符描述工具链；data_dependencies / expected_memory / expect_error_at_step / expect_max_steps 是独立校验项。step 与 from_step 均为 trace 的 0 基下标。",
+  "cases": [
+    {
+      "id": "chain_calc_remember_recall",
+      "kind": "正常链-数据依赖",
+      "question": "先算 12*(3+4)，把结果记下来，再读回来确认",
+      "max_steps": 5,
+      "script": [
+        {
+          "call": "calculator",
+          "args": {
+            "expression": "12*(3+4)"
+          }
+        },
+        {
+          "call": "remember",
+          "args": {
+            "key": "last_result",
+            "value": {
+              "from_result": 0,
+              "path": "result",
+              "as_string": true
+            }
+          }
+        },
+        {
+          "call": "recall",
+          "args": {
+            "key": {
+              "from_result": 1,
+              "path": "key"
+            }
+          }
+        },
+        {
+          "final": {
+            "template": "计算结果 {value} 已存入 last_result，回读确认 {read}。",
+            "fields": {
+              "value": {
+                "from_result": 0,
+                "path": "result"
+              },
+              "read": {
+                "from_result": 2,
+                "path": "value"
+              }
+            }
+          }
+        }
+      ],
+      "expected_tools": ["calculator", "remember", "recall"],
+      "data_dependencies": [
+        {
+          "step": 1,
+          "field": "value",
+          "from_step": 0,
+          "path": "result",
+          "as_string": true
+        },
+        {
+          "step": 2,
+          "field": "key",
+          "from_step": 1,
+          "path": "key"
+        }
+      ],
+      "expected_memory": {
+        "last_result": "84"
+      },
+      "answer_expect": ["84", "回读确认"]
+    },
+    {
+      "id": "error_remember_missing_value",
+      "kind": "失败传播",
+      "question": "算一下 6*7，再记下来（故意漏传 value）",
+      "max_steps": 5,
+      "script": [
+        {
+          "call": "calculator",
+          "args": {
+            "expression": "6*7"
+          }
+        },
+        {
+          "call": "remember",
+          "args": {
+            "wrong_key": "x"
+          }
+        },
+        {
+          "final": {
+            "template": "第 2 步失败：{error}；但第 1 步结果 {value} 仍然有效。",
+            "fields": {
+              "error": {
+                "from_result": 1,
+                "path": "error"
+              },
+              "value": {
+                "from_result": 0,
+                "path": "result"
+              }
+            }
+          }
+        }
+      ],
+      "expected_tools": ["calculator", "remember"],
+      "expect_error_at_step": 1,
+      "answer_expect": ["失败", "42"]
+    },
+    {
+      "id": "limit_two_steps",
+      "kind": "步数上限",
+      "question": "一直算下去，别停下来",
+      "max_steps": 2,
+      "script": [
+        {
+          "call": "calculator",
+          "args": {
+            "expression": "1+1"
+          }
+        },
+        {
+          "call": "calculator",
+          "args": {
+            "expression": "2+2"
+          }
+        },
+        {
+          "final": "不该走到这里"
+        }
+      ],
+      "expected_tools": ["calculator", "calculator"],
+      "expect_max_steps": true,
+      "answer_expect": ["最大步数"]
+    }
+  ]
+}
