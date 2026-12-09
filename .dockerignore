@@ -1,0 +1,33 @@
+# 密钥与环境配置：绝不能进构建上下文
+.env
+.env.*
+!.env.example
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Git 元数据
+.git/
+.gitignore
+
+# 推送暂存、临时抓取文件、本地测试产物
+_push/
+_web_*.md
+_remote_*.md
+gh_tree*.json
+req.json
+
+# 文档与测试：镜像只需要运行能力
+WEEK1.md
+CHANGELOG.md
+tests/
+comparison/
+
+# CV 作品集与评测集：容器不加载，减小上下文
+cv-portfolio/
+data/eval/
+data/eval_report.json
