@@ -1,0 +1,203 @@
+{
+  "generated_at": "2026-12-09T21:01:22",
+  "mode": "offline-mock",
+  "note": "多步工具调用评测：把演示脚本里的断言沉淀成可复现评测集。指标分别看工具顺序、数据依赖、短期记忆、错误可见性、步数上限与答案关键词，避免用单一准确率掩盖失败点。",
+  "cases": [
+    {
+      "id": "chain_calc_remember_recall",
+      "kind": "正常链-数据依赖",
+      "question": "先算 12*(3+4)，把结果记下来，再读回来确认",
+      "max_steps": 5,
+      "expected_tools": [
+        "calculator",
+        "remember",
+        "recall"
+      ],
+      "actual_tools": [
+        "calculator",
+        "remember",
+        "recall"
+      ],
+      "answer": "计算结果 84 已存入 last_result，回读确认 84。",
+      "trace": [
+        {
+          "step": 1,
+          "tool": "calculator",
+          "arguments": {
+            "expression": "12*(3+4)"
+          },
+          "result": {
+            "expression": "12*(3+4)",
+            "result": 84
+          }
+        },
+        {
+          "step": 2,
+          "tool": "remember",
+          "arguments": {
+            "key": "last_result",
+            "value": "84"
+          },
+          "result": {
+            "status": "ok",
+            "key": "last_result",
+            "value": "84"
+          }
+        },
+        {
+          "step": 3,
+          "tool": "recall",
+          "arguments": {
+            "key": "last_result"
+          },
+          "result": {
+            "key": "last_result",
+            "value": "84"
+          }
+        }
+      ],
+      "tool_order_correct": true,
+      "dependency_checks": [
+        {
+          "step": 1,
+          "field": "value",
+          "actual": "84",
+          "expected": "84",
+          "correct": true
+        },
+        {
+          "step": 2,
+          "field": "key",
+          "actual": "last_result",
+          "expected": "last_result",
+          "correct": true
+        }
+      ],
+      "data_dependency_correct": true,
+      "memory_checks": [
+        {
+          "key": "last_result",
+          "actual": "84",
+          "expected": "84",
+          "correct": true
+        }
+      ],
+      "memory_correct": true,
+      "error_visible": null,
+      "max_steps_respected": null,
+      "answer_correct": true
+    },
+    {
+      "id": "error_remember_missing_value",
+      "kind": "失败传播",
+      "question": "算一下 6*7，再记下来（故意漏传 value）",
+      "max_steps": 5,
+      "expected_tools": [
+        "calculator",
+        "remember"
+      ],
+      "actual_tools": [
+        "calculator",
+        "remember"
+      ],
+      "answer": "第 2 步失败：参数不匹配：期望 ['key', 'value']，收到 ['wrong_key']；但第 1 步结果 42 仍然有效。",
+      "trace": [
+        {
+          "step": 1,
+          "tool": "calculator",
+          "arguments": {
+            "expression": "6*7"
+          },
+          "result": {
+            "expression": "6*7",
+            "result": 42
+          }
+        },
+        {
+          "step": 2,
+          "tool": "remember",
+          "arguments": {
+            "wrong_key": "x"
+          },
+          "result": {
+            "error": "参数不匹配：期望 ['key', 'value']，收到 ['wrong_key']"
+          }
+        }
+      ],
+      "tool_order_correct": true,
+      "dependency_checks": [],
+      "data_dependency_correct": null,
+      "memory_checks": [],
+      "memory_correct": null,
+      "error_visible": true,
+      "max_steps_respected": null,
+      "answer_correct": true
+    },
+    {
+      "id": "limit_two_steps",
+      "kind": "步数上限",
+      "question": "一直算下去，别停下来",
+      "max_steps": 2,
+      "expected_tools": [
+        "calculator",
+        "calculator"
+      ],
+      "actual_tools": [
+        "calculator",
+        "calculator"
+      ],
+      "answer": "达到最大步数，仍未生成最终答案。",
+      "trace": [
+        {
+          "step": 1,
+          "tool": "calculator",
+          "arguments": {
+            "expression": "1+1"
+          },
+          "result": {
+            "expression": "1+1",
+            "result": 2
+          }
+        },
+        {
+          "step": 2,
+          "tool": "calculator",
+          "arguments": {
+            "expression": "2+2"
+          },
+          "result": {
+            "expression": "2+2",
+            "result": 4
+          }
+        }
+      ],
+      "tool_order_correct": true,
+      "dependency_checks": [],
+      "data_dependency_correct": null,
+      "memory_checks": [],
+      "memory_correct": null,
+      "error_visible": null,
+      "max_steps_respected": true,
+      "answer_correct": true
+    }
+  ],
+  "summary": {
+    "total": 3,
+    "tool_order_correct": 3,
+    "tool_order_accuracy": 1.0,
+    "dependency_cases": 1,
+    "data_dependency_correct": 1,
+    "data_dependency_accuracy": 1.0,
+    "memory_cases": 1,
+    "memory_correct": 1,
+    "memory_accuracy": 1.0,
+    "error_cases": 1,
+    "error_visible": 1,
+    "error_visibility_accuracy": 1.0,
+    "limit_cases": 1,
+    "max_steps_respected": 1,
+    "max_steps_accuracy": 1.0,
+    "answer_correct": 3,
+    "answer_accuracy": 1.0
+  }
+}
