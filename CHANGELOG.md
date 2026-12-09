@@ -1,0 +1,145 @@
+# 变更说明（CHANGELOG）
+
+按逐日迭代记录项目变更，格式参考 [Keep a Changelog](https://keepachangelog.com/)。
+学习过程记录见 `WEEK1.md`，项目总览见 `README.md`。
+
+## [Day 22] - 2026-12-09 — 多步评测扩展 + W4 周报
+
+> 主题：把 Day 19 的多步演示沉淀成独立评测集，用五类指标量化工具链，而不是只看 final 答案。
+
+### 新增
+
+- `data/eval/agent_multistep_cases.json`：3 个场景——正常数据依赖链、失败传播、步数上限；用声明式占位符描述「下一步参数来自哪一步结果」，不把 lambda 写进 JSON。
+- `src/evaluate_multistep.py`：解析器 + 评测核心。`resolve()` 支持 `from_result` / `template`；`evaluate_case()` 从真实 trace 独立校验数据依赖、记忆、错误可见性与步数上限。
+- `scripts/evaluate_multistep.py`：命令行入口，结果写入 `data/eval/multistep_decision.json`。
+- `tests/test_multistep_eval.py`：6 个测试，覆盖占位符解析、用例标签、三个场景指标与汇总。
+
+### 设计要点
+
+1. **不污染单步评测**：Day 15 的 `agent_cases.json` 只评「该不该检索」；多步链单独成集，指标单独定义。
+2. **不信任脚本声明**：数据依赖从真实 `trace` 取参数与前序结果逐字段比对，测的是执行轨迹而不是 callable 的存在。
+3. **指标拆开看**：工具顺序、数据依赖、短期记忆、错误可见性、步数上限、答案关键词分别统计，避免一次「碰巧蒙对」掩盖链路错误。
+
+### 验证
+
+- `python scripts/evaluate_multistep.py`：3/3 场景 OK；工具顺序、数据依赖、记忆、错误可见性、步数上限、答案关键词各适用项准确率均为 1.0。
+- `python -m unittest discover -s tests`：36/36 通过（从 30 个增至 36 个）。
+
+### 文档
+
+- `WEEK1.md`：Day 22 清单勾选 + 记录；新增第四周周报。
+- `README.md`：新增「多步评测」段落、里程碑勾选 Day 22，下一步改为 Day 23。
+
+## [Day 21] - 2026-12-08 — 本地容器部署实测
+
+> 主题：本地 Docker 镜像跑通，真实容器内验证健康检查、普通接口与 SSE 流式接口。
+
+### 验证
+
+- 启动容器：`docker run --rm -d --name genai-api -p 8000:8000 genai-intern-api:day20`，`docker ps` 显示 `(healthy)`，HEALTHCHECK 生效。
+- `/health` → `{"status":"ok","agent":true,"stream":true}`。
+- `/agent` → `{"answer":"计算结果是 84。","trace":[...calculator...],"history_turns":1}`。
+- `/agent/stream` → 3 个 `delta` 事件拼接为「计算结果是 84。」，`done` 事件带 `trace` 与 `history_turns: 2`；轮数递增证明容器内共享 Agent 实例，状态跨请求保留。
+
+### 排错
+
+- PowerShell 5.1 下 `curl.exe -d '{"question":"..."}'` 吞双引号 → 改用 `$json` 变量 + `[System.IO.File]::WriteAllText(..., [System.Text.UTF8Encoding]::new($false))` 写无 BOM 的 `req.json`。
+- PowerShell 5.1 把 `--data-binary @req.json` 的 `@` 当展开运算符 → 必须写成 `--data-binary "@req.json"`。
+- `Get-Content` 默认 ANSI/GBK 读 UTF-8 会乱码 → 用 `Get-Content -Raw -Encoding UTF8 req.json`。
+- 以上安全写法已写入 `README.md` 容器化段落。
+
+### 限制
+
+- 远程服务器部署仍未做：`whj28` 不在 `docker` 组（`permission denied` 且无免密 sudo），需管理员加组并重新登录。
+
+## [Day 20] - 2026-12-08 — 容器化
+
+> 主题：把 Agent HTTP 服务打包成 Docker 镜像，用显式 COPY 和 .dockerignore 守住密钥边界。
+
+### 新增
+
+- `Dockerfile`：`python:3.12-slim` 基础镜像、非 root 用户（`useradd -u 10001`）、`PYTHONUNBUFFERED=1`、HEALTHCHECK（容器内请求 `/health`）、`EXPOSE 8000`。
+- `.dockerignore`：排除 `.env` / `.env.*`（保留 `.env.example`）、`__pycache__/`、`_push/`、`tests/`、`comparison/`、`cv-portfolio/`、`data/eval/` 等。
+
+### 设计要点
+
+1. **显式 COPY 四个路径**而非 `COPY .`：只拷 `config.py`、`src/`、`scripts/api_server.py`、`data/index.json` + `data/raw/`。密钥与作品集天然进不了镜像，即使 `.dockerignore` 写漏也安全（纵深防御）。
+2. **CMD 不写 `--mock`**：容器无 `API_KEY` 时 Agent 自动回退规则 mock；`-e API_KEY=...` 注入后自动走真实模型。一个镜像覆盖两种场景。
+3. **`--host 0.0.0.0` 必需**：服务默认 `127.0.0.1` 只监听容器 loopback，`docker run -p` 后宿主机仍访问不到。
+4. `.env` 双保险：构建上下文用 `.dockerignore` 挡，镜像内容用显式 COPY 挡。
+
+### 验证与限制
+
+- 静态检查 8/8：基础镜像、非 root、无 `COPY .`、`0.0.0.0`、HEALTHCHECK、`PYTHONUNBUFFERED`、排除 `.env`、排除 `_push`。
+- 本地 Windows 安装 Docker Desktop 并配置国内镜像源后，`docker pull python:3.12-slim` 成功；`docker build -t genai-intern-api:day20 .` 输出 13/13 FINISHED，生成镜像 `docker.io/library/genai-intern-api:day20`（2026-12-08）。中途 `auth.docker.io` IPv6 连接被重置，配置镜像源并预拉基础镜像后解决。
+- 按 Dockerfile 的 COPY 清单在远程建模拟目录（14 个文件，确认无 `.env` / 权重），起服务实测三接口：`/health` → `{"status":"ok","agent":true,"stream":true}`；`/agent` 算出 84；`/agent/stream` 返回 delta 事件。
+- 远程服务器仍因 `whj28` 不在 `docker` 组无法构建（socket 属 `docker` 组，`docker build` 报 `permission denied` 且 `sudo` 无免密）；若要远程部署，需管理员执行 `sudo usermod -aG docker whj28` 并重新登录。Day 21 可在本地镜像上做 `docker run` + curl 验收。
+
+### 文档
+
+- `WEEK1.md`：Day 20 清单勾选 + 完整记录（含构建受阻的如实说明）。
+- `README.md`：新增「容器化」段落与构建/运行命令；里程碑勾选 Day 20；下一步改为 Day 21。
+- `push_via_api.py`：清单加入 `Dockerfile`、`.dockerignore`，共 35 个文件。
+
+## [Day 19] - 2026-12-08 — 多步工具调用
+
+> 主题：让 Agent 连续调用 ≥2 个工具，前一步结果回填后作为后一步参数，并覆盖多步链路的失败点。
+
+### 新增
+
+- `src/agent.py`
+  - `_tool_results(messages)`：按回填顺序提取所有工具结果。兼容两种格式——原生 function calling 的 `role=tool` 消息，以及 JSON 文本协议的「工具 X 的结果：{...}。请基于结果回答...」user 消息。
+  - `MultiStepMockLLM`：脚本驱动的多步 mock。每项为 `{"call": 工具名, "args": dict 或 callable(results)}` 或 `{"final": 字符串或 callable(results)}`。步数由已回填结果数决定，无需内部计数器。
+- `scripts/agent_multistep.py`：三场景演示脚本。
+  - `--scenario chain`：正常数据依赖链，3 次工具调用；
+  - `--scenario error`：第 2 步故意漏传参数，观察 error 向后传播；
+  - `--scenario limit`：`max_steps=2` 截断，防止工具互相调用死循环。
+
+### 变更
+
+- `src/tools.py`：`ToolRegistry.call()` 的参数错误提示由异常原文（会暴露 lambda 内部名）改为结构化提示 `参数不匹配：期望 ['key', 'value']，收到 ['wrong_key']`。
+- `README.md`：新增「多步工具调用（W4 Day 19）」段落；里程碑勾选 Day 19；下一步更新为 W4 剩余安排。
+- `WEEK1.md`：Day 19 清单全部勾选，追加 Day 19 记录（诊断、实现、失败点、验证）。
+- `push_via_api.py`：推送清单由 31 扩到 33 个文件，相关 commit message 更新为 Day 19。
+
+### 修复
+
+- `src/agent.py`：`Agent.run()` 原生 function calling 分支，一次响应返回多个 `tool_calls` 时，旧代码对每个 call 都追加一次 assistant 消息，导致同一条消息重复进历史。改为 assistant 消息只追加一次、后面紧跟全部 tool 结果，符合 OpenAI 协议。
+
+### 数据依赖链（核心行为）
+
+| 步骤 | 工具 | 参数来源 | 结果 |
+| --- | --- | --- | --- |
+| 1 | `calculator` | 写死 `12*(3+4)` | `{"result": 84}` |
+| 2 | `remember` | `value = str(r[0]["result"])` | 存入 `last_result = "84"` |
+| 3 | `recall` | `key = r[1]["key"]` | 读回 `"84"` |
+| final | — | 汇总 `r[0]` / `r[2]` | 计算结果 84 已存入 last_result，回读确认 84 |
+
+每一步参数都来自上一步真实结果，不是写死的常量。
+
+### 验证
+
+- 本地：`python -m unittest discover -s tests` → **30/30 通过**（新增 5 个测试）。
+- 远程 `whj28@10.152.147.1`：同步后 **30/30 通过**，`agent_multistep.py --scenario chain` 输出与本地一致。
+- 新增测试：
+
+| 测试 | 验证内容 |
+| --- | --- |
+| `test_multi_step_chain_order` | 工具顺序 calculator → remember → recall |
+| `test_multi_step_data_dependency` | 第 2 步 value 来自第 1 步结果 |
+| `test_multi_step_stops_at_max_steps` | max_steps=2 时停止，不无限调用 |
+| `test_tool_error_propagates_to_next_step` | 工具 error 被下一步观察到 |
+| `test_native_multiple_tool_calls_no_duplicate_assistant_message` | assistant 消息不重复进历史 |
+
+### 待同步
+
+- GitHub 尚未推送。本次需更新 7 个文件（含本文档）：
+  `WEEK1.md`、`README.md`、`CHANGELOG.md`、`src/agent.py`、`src/tools.py`、`scripts/agent_multistep.py`（新增）、`tests/test_agent.py`。
+- 推送方式：本地执行 `python push_via_api.py`，交互式输入 PAT；脚本会自动跳过内容未变的文件。
+
+### 设计说明（面试可讲）
+
+1. **先定位再动手**：Agent 循环本来就是 `for step in range(1, max_steps + 1)`，天然支持多步；演示不出来是 mock 看到工具结果就给 final。改错地方会白做一天。
+2. **数据依赖 vs 硬编码**：`args` 支持 callable 是关键——第 2 步的 value 从第 1 步结果里取，而不是写死 `"84"`。这才是 tool-use agent 与固定工作流的本质区别。
+3. **失败要可见**：工具返回 error 时不当异常吞掉，而是作为结果回填给下一步，让模型有机会降级回答。这是可观测性与鲁棒性的基础。
+4. **步数上限是必需保护**：工具之间可能互相调用，没有 `max_steps` 就会死循环并持续消耗 token。
