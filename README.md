@@ -271,6 +271,59 @@ python scripts/agent_multistep.py --scenario limit   # 最大步数截断
 
 三类失败点都要能观察到：工具参数错误会作为 `error` 传给下一步（不静默吞掉）；`max_steps` 防止工具互相调用死循环；一次多 tool_calls 时消息不能重复进历史。
 
+### 多步评测（W4 Day 22）
+
+```bash
+python scripts/evaluate_multistep.py
+```
+
+`data/eval/agent_multistep_cases.json` 单独收录 3 个多步场景，不混进 Day 15 的单步检索决策评测集：
+
+| 场景 | 验证内容 |
+| --- | --- |
+| `chain_calc_remember_recall` | 工具顺序、两处数据依赖、`last_result` 短期记忆、答案关键词 |
+| `error_remember_missing_value` | 第 2 步参数错误作为 `error` 向后传播，final 明确说失败 |
+| `limit_two_steps` | `max_steps=2` 截断，答案含「最大步数」 |
+
+评测集用声明式占位符描述参数来源，例如 `{"from_result": 0, "path": "result", "as_string": true}`；runner 负责解析成 `MultiStepMockLLM` 可执行脚本。关键点是**从真实 trace 独立校验数据依赖**，不信任脚本里的 callable 声明。
+
+结果写入 `data/eval/multistep_decision.json`，当前 3/3 场景全部 OK：工具顺序、数据依赖、短期记忆、错误可见性、步数上限、答案关键词各适用项准确率均为 1.0。全量单元测试 36/36 通过。
+
+## 容器化（W4 Day 20）
+
+```bash
+docker build -t genai-intern .
+docker run -d -p 8000:8000 --name agent-api genai-intern
+curl http://127.0.0.1:8000/health
+curl -X POST http://127.0.0.1:8000/agent -H "Content-Type: application/json" -d "{\"question\":\"计算 12*(3+4)\"}"
+```
+
+Windows PowerShell 5.1 传中文 JSON 有两个坑：
+
+1. 直接写 `-d '{"question":"..."}'` 会被吞掉双引号；
+2. `--data-binary @req.json` 未加引号会把 `@` 当成展开运算符。
+
+PowerShell 安全写法：
+
+```powershell
+$json = '{"question":"计算 12*(3+4)"}'
+[System.IO.File]::WriteAllText((Join-Path $PWD "req.json"), $json, [System.Text.UTF8Encoding]::new($false))
+Get-Content -Raw -Encoding UTF8 req.json
+curl.exe -X POST http://127.0.0.1:8000/agent -H "Content-Type: application/json" --data-binary "@req.json"
+curl.exe -N -X POST http://127.0.0.1:8000/agent/stream -H "Content-Type: application/json" --data-binary "@req.json"
+```
+
+`Dockerfile` 四个设计要点：
+
+1. **显式 COPY 四个路径**（`config.py`、`src/`、`scripts/api_server.py`、`data/` 子集），不用 `COPY .`——密钥、推送暂存、CV 作品集天然进不了镜像，即使 `.dockerignore` 写漏也安全。
+2. **CMD 不写 `--mock`**：容器默认无 `API_KEY` 时 Agent 自动回退规则 mock；`-e API_KEY=...` 注入密钥后自动走真实模型。一个镜像两种场景。
+3. **`--host 0.0.0.0` 必需**：默认 `127.0.0.1` 只监听容器 loopback，`-p` 映射后宿主机仍访问不到。
+4. 非 root 用户（`useradd -u 10001`）+ HEALTHCHECK + `PYTHONUNBUFFERED=1`（日志实时可见）。
+
+`.dockerignore` 排除 `.env`、`.env.*`（保留 `.env.example`）、`__pycache__/`、`_push/`、`tests/`、`cv-portfolio/` 等。
+
+**当前状态**：Dockerfile 静态检查 8/8 通过；本地 Windows Docker Desktop 已成功 `docker build -t genai-intern-api:day20 .`（13/13 FINISHED，镜像 `docker.io/library/genai-intern-api:day20`）；按 COPY 清单模拟镜像内容后，三个接口（`/health`、`/agent`、`/agent/stream`）在远程实测可用。远程服务器 `whj28` 仍不在 `docker` 组（`permission denied` 且无免密 sudo），如需远程构建需管理员加组；Day 21 可在本地镜像上做 `docker run` + curl 验收。
+
 ## CV 作品集（20% 副线）
 
 主线之外收录三个此前完成的 PyTorch 项目，目标是"能讲清一个 CV 项目"，详见 `cv-portfolio/README.md`：
@@ -294,9 +347,12 @@ python scripts/agent_multistep.py --scenario limit   # 最大步数截断
 - [x] CV 作品集：灾难性遗忘 + ViT-MNIST + 消融实验（W3 Day 16）
 - [x] SSE 流式输出接口 `/agent/stream`（W4 Day 18）
 - [x] 多步工具调用 + 数据依赖链 + 失败点演示（W4 Day 19）
+- [x] 容器化 Dockerfile + .dockerignore（W4 Day 20，本地镜像构建成功）
+- [x] 本地容器部署实测：/health + /agent + /agent/stream（W4 Day 21）
+- [x] 多步工具调用评测集 + 五类指标 + 第四周周报（W4 Day 22）
 - [ ] 论文卡片（W9）
 - [ ] 完整仓库 + 简历 + 投递（W12）
 
 ## 下一步
 
-按 `WEEK1.md` 逐天推进。W4 剩余：容器化（Day 20）→ 部署实测（Day 21）→ 评测扩展 + 周报（Day 22）→ CV 论文自读（Day 23，用户自己安排）。每天结束前 commit，周五写三行周报。
+按 `WEEK1.md` 逐天推进。W4 剩余：CV 论文自读（Day 23，用户自己安排）→ 休息 / 补做（Day 24）。W4 周报已完成。每天结束前 commit。远程 Docker 部署仍受 `docker` 组权限限制，需管理员加组后再做；GitHub 需补齐 Day 20–Day 22 文件。
