@@ -325,9 +325,9 @@
 
 - [x] Day 18 周一｜SSE 流式输出：`POST /agent/stream` 分块推送答案
 - [x] Day 19 周二｜多步工具调用：Agent 连续调用 ≥2 个工具完成一个任务
-- [ ] Day 20 周三｜容器化：写 `Dockerfile` + `.dockerignore`，镜像可构建
-- [ ] Day 21 周四｜本地部署实测：docker run 起服务 + 健康检查 + curl 调用
-- [ ] Day 22 周五｜W4 评测扩展：多步案例进评测集 + 第四周周报
+- [x] Day 20 周三｜容器化：写 `Dockerfile` + `.dockerignore`，镜像可构建
+- [x] Day 21 周四｜本地部署实测：docker run 起服务 + 健康检查 + curl 调用
+- [x] Day 22 周五｜W4 评测扩展：多步案例进评测集 + 第四周周报
 - [ ] Day 23 周六上午｜CV 论文自读（EWC 原始论文，用户自己安排节奏，不建卡片骨架）
 - [ ] Day 24 周日｜休息；或补做本周没完成的一项
 
@@ -376,3 +376,80 @@
   - `limit`：`max_steps=2` 时走不完链，返回"达到最大步数"——防止工具互相调用导致死循环。
 - 顺手改进 `ToolRegistry.call` 的参数错误提示：原来直接抛 lambda 内部名，现在输出「期望 ['key','value']，收到 ['wrong_key']」，演示更干净。
 - 验证：30 个单元测试全过（新增 5 个），三个演示场景实测输出符合预期。
+
+## Day 20 周三｜容器化（4h）
+
+- [x] 写 `Dockerfile`：`python:3.12-slim` 基础镜像、非 root 用户、`PYTHONUNBUFFERED`、HEALTHCHECK
+- [x] 写 `.dockerignore`：排除 `.env` / `__pycache__` / `_push/` / `cv-portfolio/` 等
+- [x] 镜像只打包运行必需的 4 个路径（config.py、src/、scripts/api_server.py、data/ 子集）
+- [x] 验证容器运行假设：按 COPY 清单模拟镜像内容，在远程起服务测 `/health`、`/agent`、`/agent/stream`
+
+完成判定：Dockerfile 语法与关键约束静态检查全过；本地 Docker 镜像构建成功；模拟镜像环境三接口可用。
+
+## Day 20 记录（2026-12-08）
+
+- 设计决策 1：**显式 COPY 四个路径，不用 `COPY .`**。这是纵深防御——即使 `.dockerignore` 写漏了，`.env`（密钥）、`_push/`、`cv-portfolio/` 也进不了镜像。只拷 `config.py`、`src/`、`scripts/api_server.py`、`data/index.json` + `data/raw/`。
+- 设计决策 2：**CMD 不写 `--mock`**。容器内默认没有 `.env`，`config.API_KEY` 为空时 Agent 自动回退规则 mock；用 `-e API_KEY=...` 或挂载 .env 注入密钥后自动改走真实模型。一个镜像覆盖离线演示和真实调用两种场景。
+- 设计决策 3：**`--host 0.0.0.0` 是必需的**。服务默认监听 `127.0.0.1`，那只是容器 loopback；即使 `docker run -p` 映射了端口，宿主机也访问不到。这是容器化最常见的坑。
+- 设计决策 4：非 root 用户（`useradd -u 10001`）+ HEALTHCHECK（容器内 curl `/health`）+ `PYTHONUNBUFFERED=1`（docker logs 实时可见）。
+- 静态检查：8 项约束全过（基础镜像、非 root、无 `COPY .`、`0.0.0.0`、HEALTHCHECK、`PYTHONUNBUFFERED`、排除 `.env`、排除 `_push`）。中途踩了一个检查脚本误判——注释里"而不是 COPY ."被字符串匹配抓到，改成只解析非注释指令行后通过。
+- **本地构建成功（2026-12-08）**：本地 Windows 安装 Docker Desktop 并配置国内镜像源后，`docker pull python:3.12-slim` 成功，`docker build -t genai-intern-api:day20 .` 输出 13/13 FINISHED，生成镜像 `docker.io/library/genai-intern-api:day20`。中途 `auth.docker.io` IPv6 连接被重置，配置镜像源并预拉基础镜像后解决。
+- **远程构建仍受阻（如实记录）**：远程机器有 Docker 28.1.1，但用户 `whj28` 不在 `docker` 组（组里只有 whj/whj01/whj07），`docker build` 报 `permission denied` on `/var/run/docker.sock`，`sudo` 需要密码、无免密；如需远程构建需管理员加组。
+- 替代验证：在远程按 Dockerfile 的 COPY 清单建 `/tmp/agent_image_sim`，只放 14 个必需文件（确认无 `.env`、无权重），在里面起服务实测：`/health` → `{"status":"ok","agent":true,"stream":true}`；POST `/agent` 算出 84；`/agent/stream` 返回 delta 事件。三个接口全部可用，说明镜像内的运行假设成立。
+- 下一步 Day 21 在本地镜像上做部署实测：`docker run` 起容器后验证 `/health`、`/agent`、`/agent/stream`；远程部署仍需管理员把 `whj28` 加入 `docker` 组（`sudo usermod -aG docker whj28`，重新登录后生效）或换有权限账号构建。
+
+## Day 21 周四｜本地部署实测（4h）
+
+- [x] 用本地镜像启动容器：`docker run --rm -d --name genai-api -p 8000:8000 genai-intern-api:day20`
+- [x] 确认容器状态：`docker ps` 显示 `Up ... (healthy)`
+- [x] 验证 `/health`：`{"status":"ok","agent":true,"stream":true}`
+- [x] 验证 `/agent`：返回 `{"answer":"计算结果是 84。",...}`，`trace` 含 calculator 调用，`history_turns=1`
+- [x] 验证 `/agent/stream`：返回 3 个 `delta` 事件（计算结 / 果是 / 84。）+ `done` 事件，`history_turns=2`
+
+完成判定：本地容器内三个接口全部可用，SSE 事件顺序与拼接收到的答案正确。
+
+## Day 21 记录（2026-12-08）
+
+- 容器启动命令：`docker run --rm -d --name genai-api -p 8000:8000 genai-intern-api:day20`。第一次因容器名已存在失败，但不影响已有容器继续运行；后续需清理时用 `docker rm -f genai-api`。
+- `docker ps` 显示 `(healthy)`，证明 Dockerfile 的 HEALTHCHECK 在真实容器内生效。
+- `/health` 返回 `agent: true / stream: true`，说明容器内同时挂载了 Agent 与 SSE 接口。
+- `/agent` 实测：`{"answer":"计算结果是 84。","trace":[{"step":1,"tool":"calculator","arguments":{"expression":"12*(3+4)"},"result":{"expression":"12*(3+4)","result":84}}],"history_turns":1}`。
+- `/agent/stream` 实测：先收到 3 个 `event: delta`，拼接为「计算结果是 84。」；最后 `event: done` 带完整 `trace` 和 `history_turns: 2`。第二次请求轮数从 1 变 2，证明服务级共享同一个 Agent 实例，多轮状态在容器内保留。
+- PowerShell 5.1 两个坑：
+  1. `curl.exe -d '{"question":"..."}'` 会吞掉双引号，服务端报 `invalid JSON`；改用 `$json` 变量 + `[System.IO.File]::WriteAllText(..., [System.Text.UTF8Encoding]::new($false))` 写无 BOM 的 `req.json`。
+  2. `--data-binary @req.json` 未加引号会被 PowerShell 当成展开运算符，报 `SplattingNotPermitted`；必须写成 `--data-binary "@req.json"`。
+  3. `Get-Content` 默认按 ANSI/GBK 读取 UTF-8 文件会显示乱码，用 `Get-Content -Raw -Encoding UTF8 req.json` 验证。
+- 这三个坑都已写进 `README.md` 的「容器化」段落，后续照 README 命令执行即可。
+- 远程服务器部署仍未做：`whj28` 不在 `docker` 组，需管理员加组并重新登录；本地镜像已完整验证，远程只是环境问题。
+
+## Day 22 周五｜W4 评测扩展 + 周报（4h）
+
+- [x] 新增 `data/eval/agent_multistep_cases.json`：正常链、失败传播、步数上限三个场景
+- [x] 新增 `src/evaluate_multistep.py`：声明式占位符 + 从 trace 独立校验数据依赖
+- [x] 新增 `scripts/evaluate_multistep.py`：命令行 runner，结果写入 `data/eval/multistep_decision.json`
+- [x] 新增 6 个单元测试，覆盖占位符解析、用例标签、三个场景指标与汇总
+- [x] 本地全量测试 36/36 通过，评测脚本 3 个场景全部 OK
+- [x] 完成第四周周报
+
+完成判定：多步能力有独立评测集和结果文件，失败点有量化指标，测试全绿。
+
+## Day 22 记录（2026-12-09）
+
+- 为什么单独建多步评测集：Day 15 的 `agent_cases.json` 评的是「该不该检索」这类单步决策；把多步链塞进去会污染检索决策准确率。多步评测单独成文件，指标也单独定义。
+- 评测集用声明式占位符描述数据依赖，例如 `remember.value = {"from_result": 0, "path": "result", "as_string": true}`，不把 lambda 写进 JSON。runner 负责把占位符解析成 `MultiStepMockLLM` 可执行的脚本。
+- 关键设计：**数据依赖不信任脚本本身**。`evaluate_case()` 从真实 `trace` 里取第 N 步的参数，和前一步真实结果逐字段比对；这样测的是实际执行轨迹，不是「脚本里写了 callable」这个事实。
+- 三个场景：
+  1. `chain_calc_remember_recall`：算 84 → 存 `last_result="84"` → 按 key 读回 → final 汇总；校验工具顺序、两处数据依赖、短期记忆、答案关键词。
+  2. `error_remember_missing_value`：第 2 步故意漏传 `value`，工具返回 error，final 明确说「失败」但仍保留第 1 步结果；校验错误可见性。
+  3. `limit_two_steps`：`max_steps=2` 截断三步链；校验 tools 只跑 2 步且答案含「最大步数」。
+- 评测结果（`data/eval/multistep_decision.json`）：工具顺序 3/3、数据依赖 1/1、短期记忆 1/1、错误可见性 1/1、步数上限 1/1、答案关键词 3/3；各适用项准确率均为 1.0。
+- 测试从 30 个增至 36 个（新增 6 个），全量 `unittest discover` 36/36 通过。
+- 这些指标面试时可讲：多步 Agent 不能只看 final 答案对不对，还要分开看工具顺序、参数来源、失败传播和步数保护——否则一次「碰巧蒙对」会掩盖链路错误。
+
+## 第四周周报（2026-12-07 ~ 12-13）
+
+**做了什么**：Agent 服务从同步接口升级到可流式、可容器化、可本地部署的形态。Day 18 加 `POST /agent/stream`，用 SSE 区分 `delta` 与 `done`；Day 19 实现多步工具调用，算 84 → 存记忆 → 回读，且覆盖失败传播与 `max_steps` 截断；Day 20 写 `Dockerfile` + `.dockerignore`，用显式 COPY 守住密钥边界；Day 21 在本地 Windows Docker Desktop 上真实构建镜像并启动容器，`/health`、`/agent`、`/agent/stream` 全部实测可用。Day 22 把多步链沉淀成独立评测集和 runner，工具顺序 / 数据依赖 / 记忆 / 错误可见性 / 步数上限五类指标全部 1.0，单元测试 30 → 36 个全过。
+
+**卡在哪**：远程 `whj28` 不在 `docker` 组，`docker build` 报 `permission denied` 且无免密 sudo，远程部署没做成；本地 Docker 构建又遇到 `auth.docker.io` IPv6 连接被重置，配置国内镜像源并预拉 `python:3.12-slim` 后解决。PowerShell 5.1 下 `curl.exe` 传中文 JSON 被吞引号、`@req.json` 被当展开运算符、`Get-Content` 默认编码读 UTF-8 乱码，三个坑都已写进 README 安全写法。关键词规则对观点题仍会误检索，保留为已知缺陷。
+
+**下周改什么**：W5 起回到主线深耕——RAG 检索/生成两层评测继续扩容，补更多负样本和陷阱题；把多步评测从 mock 推进到真实 LLM 驱动，观察模型是否会自己决定调用顺序；GitHub 补齐 Day 20–Day 22 的容器化与评测文件。CV 论文由用户自主慢读，W9 再收口成卡片。
