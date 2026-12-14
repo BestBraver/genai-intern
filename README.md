@@ -122,6 +122,12 @@ bigram 零依赖：中文额外生成 2-gram 保留相邻字信息，再用 `SYN
 
 **面试话术**：零依赖不等于效果差。bigram + 手工同义词表是"没有语义向量时的最优折中"，在 TOP_K 不变的前提下把同义改写召回翻了 4 倍；真正的语义向量（api 模式）是下一步，但零依赖方案保证项目在任何环境都能跑出像样效果。
 
+**为什么 TOP_K=3 而不是 5/8**：扫 1/2/3/5/8/10 后，正样本 recall 从 0.66 单调升到 1.0，但这是 `recall@k` 定义决定的——K 越大塞进来的片段越多越容易命中，K=全库时必然 1.0，不是检索真的变强。真正衡量生成质量的 answer_hit 在 K=2 就饱和到 0.679，之后再不动（mock 只拼前 2 段）。加上边际收益递减（K 3→5 的 recall 增幅 0.063，5→8 只剩 0.022）和 token 成本线性上涨，3 是 recall 够用、噪声可控、成本合理的甜点。面试可讲：TOP_K 要用下游答案质量选，不要用检索指标自身选。
+
+### 索引模式一致性校验（W5 Day 24 补丁）
+
+切到 bigram 后曾出现落盘 `index.json` 仍是 char 建的向量（相似度仅 0.26），导致评测数字与文档对不上、检索不可信。现加三层防护：`save()` 把 `embed_mode` 写进索引元数据；`check_embed_mode()` 提供 ok/mismatch/unknown 三态；`load()` 在模式不符时发 `RuntimeWarning` 提示重建。旧索引无字段判 unknown 不告警，向后兼容。8 个回归测试（`tests/test_index_consistency.py`）锁住这条，其中一条直接校验落盘索引元数据 + 向量指纹与当前 config 一致。改 `LOCAL_EMBED_MODE` 后必须 `python scripts/build_index.py` 重建索引。
+
 ## Agent 最小骨架（W3 Day 11）
 
 ```bash
