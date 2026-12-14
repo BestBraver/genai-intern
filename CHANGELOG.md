@@ -3,6 +3,28 @@
 按逐日迭代记录项目变更，格式参考 [Keep a Changelog](https://keepachangelog.com/)。
 学习过程记录见 `WEEK1.md`，项目总览见 `README.md`。
 
+## [Day 24] - 2026-12-14 — 零依赖检索优化 char → bigram
+
+> 主题：Day23 量化出同义改写 recall 仅 0.2，用零依赖的 bigram + 同义词归一把它提到 0.8，保持 TOP_K=3 不变。
+
+### 变更
+- `config.py`：默认 `LOCAL_EMBED_MODE` 从 `char` 改为 `bigram`，三种模式均保留；注释说明切回 char 可复现 W2 历史基线。
+- `data/index.json`：用 bigram 模式重建索引（10 chunk）。
+- `tests/test_eval_layered.py`：新增 4 个测试——char/bigram 分模式基线、同义改写提升、默认模式、同义词归一；用 `unittest.mock.patch` 在内存建索引，避免模式错配。
+
+### 结果（v3，56 题）
+- 正样本 recall：0.83（char）→ **0.894**（bigram）
+- 同义改写 recall：0.2（char）→ **0.8**（bigram）
+- v2 基线（33 题）：0.788/0.697（char）→ 0.848/0.788（bigram）
+- 分层：comparison / trap / reasoning 1.0、detail 0.85、definition 0.833、synonym 0.8
+- 本地全量 50/50 通过（从 46 增至 50）。
+
+### 设计取舍
+- 对比 char/bigram × TOP_K 3/5/8 四种组合，bigram + TOP_K=3 最优：无需扩大召回窗口（不增加 token 成本）即可达到最优 recall。
+- 向后兼容：切回 `LOCAL_EMBED_MODE=char` 重建索引即可复现 W2 的 0.788/0.697。
+- 测试踩坑：文档向量化与查询向量化必须用同一模式，否则 char 基线错乱为 0.606；已用 `run_with_mode()` 统一 patch 修复。
+- 生成层 hit 仍受 mock 局限（只拼 contexts 前 2 段），负样本 rejection 仍为 0，留待 Day 25。
+
 ## [Day 23] - 2026-12-14 — RAG 评测集扩容 + 分层指标
 
 > 主题：把 RAG 两层评测做扎实——评测集从 33 题扩到 56 题，指标按正负样本分层，暴露并量化检索层弱点。
