@@ -3,6 +3,31 @@
 按逐日迭代记录项目变更，格式参考 [Keep a Changelog](https://keepachangelog.com/)。
 学习过程记录见 `WEEK1.md`，项目总览见 `README.md`。
 
+## [Day 23] - 2026-12-14 — RAG 评测集扩容 + 分层指标
+
+> 主题：把 RAG 两层评测做扎实——评测集从 33 题扩到 56 题，指标按正负样本分层，暴露并量化检索层弱点。
+
+### 新增
+- `data/eval/questions_v3.json`：56 题（v2 为 33），9 负样本 / 7 陷阱题 / 5 同义改写 / 7 推理题，每题带 `type` 与 `difficulty`。所有答案关键词均先在 10 个真实 chunk 里核对存在。
+- `data/eval/questions_v3_report.json`：v3 分层评测结果，独立于旧的 `eval_report.json`。
+- `tests/test_eval_layered.py`：10 个测试，覆盖正负样本隔离、数据完整性、legacy 口径不变、报告文件有效。
+
+### 变更
+- `src/evaluate.py`：保留 legacy 全样本 recall/hit（W2 基线 0.788 / 0.697 可复现）；新增 `positive_recall@k`、`positive_answer_hit`、`rejection`，以及 `by_type` / `by_difficulty` 分层聚合。负样本 recall 不再拉低正样本指标。
+- `scripts/evaluate.py`：打印分层指标；指定评测集时报告写入 `data/eval/<名字>_report.json`，不覆盖历史文件。
+
+### 结果
+- [legacy 全样本] recall@3 = 0.696，answer_hit = 0.607（含 9 个负样本，负样本 recall 恒 0）
+- [正样本 47] recall@3 = 0.83，answer_hit = 0.723
+- [负样本 9] rejection = 0.0（mock 回答不会拒答，真实 API 下应能拒答；Day 25 处理）
+- 分层：detail 0.9 / comparison 1.0 / trap 1.0 / reasoning 1.0/ definition 0.667 / synonym **0.2**
+- 本地全量 46/46 测试通过（从 36 增至 46）。
+
+### 已知问题
+- 同义改写 recall 仅 0.2：本地哈希 embedding 不理解同义词（overlap/重叠、嵌入/Embedding、切块/chunk），是哈希 embedding 的固有弱点，Day 24 做检索优化。
+- 负样本 rejection = 0：mock 模式直接拼接 contexts 前 2 段，不会拒答，Day 25 加检索层阈值。
+- 远程 SSH 12-14 连接超时，远程同步待网络恢复补做，不阻塞本地进度。
+
 ## [Day 22] - 2026-12-09 — 多步评测扩展 + W4 周报
 
 > 主题：把 Day 19 的多步演示沉淀成独立评测集，用五类指标量化工具链，而不是只看 final 答案。
