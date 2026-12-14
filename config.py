@@ -33,7 +33,9 @@ EMBED_MODEL = get("EMBED_MODEL", "")
 EMBED_BASE = get("EMBED_BASE", "") or API_BASE
 EMBED_KEY = get("EMBED_KEY", "") or API_KEY
 VECTOR_BACKEND = get("VECTOR_BACKEND", "python").lower()
-LOCAL_EMBED_MODE = get("LOCAL_EMBED_MODE", "char").lower()  # char / bigram / api
+# char=单字 hash 基线（W2）；bigram=2-gram+同义词归一，零依赖推荐（W5 Day24）；api=真实向量
+# 切回 char 可复现 W2 历史基线：LOCAL_EMBED_MODE=char python scripts/build_index.py
+LOCAL_EMBED_MODE = get("LOCAL_EMBED_MODE", "bigram").lower()  # char / bigram / api
 CHUNK_SIZE = int(get("CHUNK_SIZE", "300"))
 CHUNK_OVERLAP = int(get("CHUNK_OVERLAP", "50"))
 TOP_K = int(get("TOP_K", "3"))
