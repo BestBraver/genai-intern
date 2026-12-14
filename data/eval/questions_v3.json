@@ -1,0 +1,358 @@
+[
+  {
+    "question": "RAG 是什么？",
+    "answer_keywords": ["检索增强生成"],
+    "type": "definition",
+    "difficulty": "easy"
+  },
+  {
+    "question": "RAG 的英文全称是什么？",
+    "answer_keywords": ["Retrieval-Augmented Generation"],
+    "type": "definition",
+    "difficulty": "easy"
+  },
+  {
+    "question": "为什么需要向量库？",
+    "answer_keywords": ["向量库"],
+    "type": "detail",
+    "difficulty": "easy"
+  },
+  {
+    "question": "文档切分后如何存入向量库？",
+    "answer_keywords": ["编码成向量"],
+    "type": "detail",
+    "difficulty": "easy"
+  },
+  {
+    "question": "怎么判断一个 RAG 系统好不好用？",
+    "answer_keywords": ["召回率"],
+    "type": "definition",
+    "difficulty": "easy"
+  },
+  {
+    "question": "recall@k 衡量的是什么？",
+    "answer_keywords": ["recall@k"],
+    "type": "definition",
+    "difficulty": "easy"
+  },
+  {
+    "question": "answer_hit 衡量的是什么？",
+    "answer_keywords": ["answer_hit"],
+    "type": "definition",
+    "difficulty": "easy"
+  },
+  {
+    "question": "Agent 和普通 API 调用有什么区别？",
+    "answer_keywords": ["工具调用"],
+    "type": "comparison",
+    "difficulty": "easy"
+  },
+  {
+    "question": "Agent 的基础能力是什么？",
+    "answer_keywords": ["function calling"],
+    "type": "definition",
+    "difficulty": "easy"
+  },
+  {
+    "question": "切分文档时要注意什么？",
+    "answer_keywords": ["overlap"],
+    "type": "detail",
+    "difficulty": "easy"
+  },
+  {
+    "question": "overlap 在中文里是什么意思？",
+    "answer_keywords": ["重叠"],
+    "type": "synonym",
+    "difficulty": "medium"
+  },
+  {
+    "question": "RAG 能缓解模型什么问题？",
+    "answer_keywords": ["幻觉"],
+    "type": "detail",
+    "difficulty": "easy"
+  },
+  {
+    "question": "向量库为什么能让检索变快？",
+    "answer_keywords": ["大规模检索"],
+    "type": "detail",
+    "difficulty": "easy",
+    "note": "v3 修正：v2 此题关键词误写为余弦相似度，与问题不匹配"
+  },
+  {
+    "question": "找出最相关片段用什么相似度？",
+    "answer_keywords": ["余弦相似度"],
+    "type": "detail",
+    "difficulty": "easy"
+  },
+  {
+    "question": "文中提到了哪两种向量库？",
+    "answer_keywords": ["FAISS"],
+    "type": "detail",
+    "difficulty": "easy"
+  },
+  {
+    "question": "chunk 太大有什么问题？",
+    "answer_keywords": ["检索不精确"],
+    "type": "detail",
+    "difficulty": "easy"
+  },
+  {
+    "question": "chunk 太小有什么问题？",
+    "answer_keywords": ["上下文"],
+    "type": "detail",
+    "difficulty": "easy"
+  },
+  {
+    "question": "为什么要保留 overlap？",
+    "answer_keywords": ["切断"],
+    "type": "detail",
+    "difficulty": "easy"
+  },
+  {
+    "question": "只调 API 不做评测会怎样？",
+    "answer_keywords": ["无法判断"],
+    "type": "detail",
+    "difficulty": "easy"
+  },
+  {
+    "question": "这个知识库用的是哪个 Embedding 模型？",
+    "answer_keywords": ["资料中没有"],
+    "type": "negative",
+    "difficulty": "medium",
+    "note": "负样本：sample.md 未说明具体模型，应诚实拒答"
+  },
+  {
+    "question": "模型想调用工具时，实际输出的是什么？",
+    "answer_keywords": ["JSON"],
+    "type": "detail",
+    "difficulty": "medium"
+  },
+  {
+    "question": "function calling 中真正执行函数的是谁？",
+    "answer_keywords": ["应用程序"],
+    "type": "trap",
+    "difficulty": "hard",
+    "note": "易混淆：模型只输出请求，不执行"
+  },
+  {
+    "question": "工具调用完整流程分几步？",
+    "answer_keywords": ["五步"],
+    "type": "detail",
+    "difficulty": "medium"
+  },
+  {
+    "question": "工具的 description 为什么重要？",
+    "answer_keywords": ["唯一依据"],
+    "type": "detail",
+    "difficulty": "medium"
+  },
+  {
+    "question": "模型该调用工具却直接编答案，可能是什么原因？",
+    "answer_keywords": ["描述太模糊"],
+    "type": "reasoning",
+    "difficulty": "hard"
+  },
+  {
+    "question": "工具返回结果太长会有什么问题？怎么解决？",
+    "answer_keywords": ["截断"],
+    "type": "reasoning",
+    "difficulty": "hard"
+  },
+  {
+    "question": "短期记忆和长期记忆分别怎么实现？",
+    "answer_keywords": ["向量库"],
+    "type": "comparison",
+    "difficulty": "hard"
+  },
+  {
+    "question": "索引和查询用不同的 Embedding 模型会怎样？",
+    "answer_keywords": ["完全失效"],
+    "type": "reasoning",
+    "difficulty": "hard"
+  },
+  {
+    "question": "本地哈希 embedding 的致命弱点是什么？",
+    "answer_keywords": ["同义词"],
+    "type": "synonym",
+    "difficulty": "medium"
+  },
+  {
+    "question": "余弦相似度为什么不受文本长短影响？",
+    "answer_keywords": ["方向"],
+    "type": "reasoning",
+    "difficulty": "hard"
+  },
+  {
+    "question": "百万级 chunk 推荐用多少维向量？",
+    "answer_keywords": ["768"],
+    "type": "detail",
+    "difficulty": "medium"
+  },
+  {
+    "question": "MTEB 榜单排名高的模型一定适合我的场景吗？",
+    "answer_keywords": ["不一定"],
+    "type": "reasoning",
+    "difficulty": "hard"
+  },
+  {
+    "question": "这个项目的评测集有多少条？",
+    "answer_keywords": ["资料中没有"],
+    "type": "negative",
+    "difficulty": "medium",
+    "note": "负样本：评测题数量不在知识库文档中"
+  },
+  {
+    "question": "这个项目的数据库连接串是什么？",
+    "answer_keywords": ["资料中没有"],
+    "type": "negative",
+    "difficulty": "medium",
+    "note": "负样本：文档里没有任何数据库信息"
+  },
+  {
+    "question": "作者推荐的云服务器配置是什么？",
+    "answer_keywords": ["资料中没有"],
+    "type": "negative",
+    "difficulty": "medium",
+    "note": "负样本：文档不谈部署配置"
+  },
+  {
+    "question": "这个 API 的月调用费用是多少？",
+    "answer_keywords": ["资料中没有"],
+    "type": "negative",
+    "difficulty": "hard",
+    "note": "负样本：只说按 token 计费，没有具体价格"
+  },
+  {
+    "question": "项目的 Git 提交历史从哪一天开始？",
+    "answer_keywords": ["资料中没有"],
+    "type": "negative",
+    "difficulty": "medium",
+    "note": "负样本：文档不含版本历史"
+  },
+  {
+    "question": "FAISS 的底层是用什么编程语言实现的？",
+    "answer_keywords": ["资料中没有"],
+    "type": "negative",
+    "difficulty": "hard",
+    "note": "负样本：文档只提到 FAISS 名字，未说实现语言"
+  },
+  {
+    "question": "text-embedding-3-small 每个 token 具体收费多少？",
+    "answer_keywords": ["资料中没有"],
+    "type": "negative",
+    "difficulty": "hard",
+    "note": "负样本：文档只说按 token 计费，未给单价"
+  },
+  {
+    "question": "这个知识库每天自动更新几次？",
+    "answer_keywords": ["资料中没有"],
+    "type": "negative",
+    "difficulty": "medium",
+    "note": "负样本：文档不谈更新频率"
+  },
+  {
+    "question": "模型在 function calling 时会自己执行函数吗？",
+    "answer_keywords": ["不执行函数"],
+    "type": "trap",
+    "difficulty": "hard",
+    "note": "陷阱题：很多人误以为模型会执行，实际只是输出请求"
+  },
+  {
+    "question": "余弦相似度会受文本长短影响吗？",
+    "answer_keywords": ["不受文本长短影响"],
+    "type": "trap",
+    "difficulty": "medium",
+    "note": "陷阱题：正确答案是不受影响"
+  },
+  {
+    "question": "两个零向量的余弦相似度有定义吗？",
+    "answer_keywords": ["无定义"],
+    "type": "trap",
+    "difficulty": "hard",
+    "note": "陷阱题：考察边界条件"
+  },
+  {
+    "question": "工具返回结果太长时，应该原样全部传回模型吗？",
+    "answer_keywords": ["截断"],
+    "type": "trap",
+    "difficulty": "hard",
+    "note": "陷阱题：正确答案是截断或摘要"
+  },
+  {
+    "question": "description 只写「查天气工具」这样够具体吗？",
+    "answer_keywords": ["越具体越好"],
+    "type": "trap",
+    "difficulty": "medium",
+    "note": "陷阱题：文档明确把它列为反例"
+  },
+  {
+    "question": "索引和查询用不同 embedding 模型，结果只是稍微变差吗？",
+    "answer_keywords": ["完全失效"],
+    "type": "trap",
+    "difficulty": "hard",
+    "note": "陷阱题：实际是完全失效，不是轻微下降"
+  },
+  {
+    "question": "语义相近的文本，它们的向量距离会怎样？",
+    "answer_keywords": ["距离也近"],
+    "type": "synonym",
+    "difficulty": "medium",
+    "note": "同义改写：原句是语义相近的文本距离也近"
+  },
+  {
+    "question": "嵌入模型选型时要看自己的什么？",
+    "answer_keywords": ["评测集"],
+    "type": "synonym",
+    "difficulty": "medium",
+    "note": "同义改写：原句是在自己的评测集上测"
+  },
+  {
+    "question": "文档切块时 overlap 是为了防止什么？",
+    "answer_keywords": ["语义丢失"],
+    "type": "synonym",
+    "difficulty": "medium",
+    "note": "同义改写：原句是避免句子被切断导致语义丢失"
+  },
+  {
+    "question": "短期记忆主要受什么限制？",
+    "answer_keywords": ["上下文窗口"],
+    "type": "detail",
+    "difficulty": "medium"
+  },
+  {
+    "question": "为什么要记录工具调用的结果？",
+    "answer_keywords": ["调试"],
+    "type": "detail",
+    "difficulty": "medium"
+  },
+  {
+    "question": "BGE 是由哪家机构开发的？",
+    "answer_keywords": ["智源"],
+    "type": "detail",
+    "difficulty": "medium"
+  },
+  {
+    "question": "十亿级 chunk 需要考虑什么处理？",
+    "answer_keywords": ["降维"],
+    "type": "detail",
+    "difficulty": "hard"
+  },
+  {
+    "question": "RAG 能缓解模型的知识截止和什么问题？",
+    "answer_keywords": ["幻觉"],
+    "type": "detail",
+    "difficulty": "easy"
+  },
+  {
+    "question": "本地哈希 embedding 适合正式生产环境吗？",
+    "answer_keywords": ["不适合"],
+    "type": "reasoning",
+    "difficulty": "medium"
+  },
+  {
+    "question": "通用榜单排名高，在自己的领域数据上就一定最好吗？",
+    "answer_keywords": ["不一定"],
+    "type": "reasoning",
+    "difficulty": "hard"
+  }
+]
