@@ -355,4 +355,4 @@ curl.exe -N -X POST http://127.0.0.1:8000/agent/stream -H "Content-Type: applica
 
 ## 下一步
 
-按 `WEEK1.md` 逐天推进。W4 剩余：CV 论文自读（Day 23，用户自己安排）→ 休息 / 补做（Day 24）。W4 周报已完成。每天结束前 commit。远程 Docker 部署仍受 `docker` 组权限限制，需管理员加组后再做；GitHub 需补齐 Day 20–Day 22 文件。
+按 `WEEK1.md` 逐天推进。W4 剩余：CV 论文自读（Day 23，用户自己安排）→ 休息 / 补做（Day 24）。W4 周报已完成，Day 20–Day 22 文件已同步到 GitHub。远程 Docker 部署仍受 `docker` 组权限限制，需管理员加组后再做。
