@@ -3,6 +3,19 @@
 按逐日迭代记录项目变更，格式参考 [Keep a Changelog](https://keepachangelog.com/)。
 学习过程记录见 `WEEK1.md`，项目总览见 `README.md`。
 
+## [Day 24 补丁] - 2026-12-14 — 索引模式一致性校验
+
+### Added
+- `VectorStore.save()` 写入 `embed_mode` 元数据；`check_embed_mode()` 提供 ok/mismatch/unknown 三态判定。
+- `tests/test_index_consistency.py`：8 个测试覆盖元数据写入、三态判定、load 告警/静默、真实索引向量指纹。
+
+### Changed
+- `VectorStore.load()` 在索引模式与 config 不符时发 `RuntimeWarning`，提示重建索引；旧索引无元数据判 unknown 不告警，向后兼容。
+- 重建 `data/index.json`（bigram），修复落盘索引仍是 char 的错配；评测报告恢复到 0.75/0.894，向量指纹相似度 1.0。
+
+### Fixed
+- 修复"config 默认改 bigram 但落盘索引仍是 char"导致检索结果不可信、评测数字与文档对不上的问题。
+
 ## [Day 24] - 2026-12-14 — 零依赖检索优化 char → bigram
 
 > 主题：Day23 量化出同义改写 recall 仅 0.2，用零依赖的 bigram + 同义词归一把它提到 0.8，保持 TOP_K=3 不变。
