@@ -23,7 +23,7 @@ Agent 在配置 `.env` 的 `API_KEY` 后自动走真实模型；没有 key 时�
 
 - `API_BASE` / `API_KEY` / `MODEL`：OpenAI 兼容接口，留空则使用 mock 回答。当前用 DeepSeek `deepseek-chat`。
 - `EMBED_BASE` / `EMBED_KEY` / `EMBED_MODEL`：独立的 embedding 接口，与 chat 分离。当前用智谱免费 `embedding-3`（2048 维）。
-- `LOCAL_EMBED_MODE`：`char`（单字 hash，基线）/ `bigram`（2-gram + 同义词）/ `api`（真实向量）。
+- `LOCAL_EMBED_MODE`：`char`（单字 hash，W2 基线）/ `bigram`（2-gram + 同义词归一，**W5 起默认，零依赖推荐**）/ `api`（真实向量）。切回 char 可复现 W2 历史数字：`LOCAL_EMBED_MODE=char python scripts/build_index.py`。
 - `VECTOR_BACKEND`：`python`（默认，零依赖）或 `faiss`（需 `pip install faiss-cpu numpy`）。
 - `CHUNK_SIZE` / `CHUNK_OVERLAP` / `TOP_K`：切分与检索参数。
 
@@ -95,19 +95,32 @@ python3 scripts/ask.py "RAG 是什么"
 
 ### 评测集扩容 + 分层指标（W5 Day 23）
 
-`data/eval/questions_v3.json` 把评测集从 33 条扩到 56 条（9 负样本 / 7 陷阱题 / 5 同义改写 / 7 推理题），每条带 `type` 与 `difficulty`。指标按正负样本拆开：
+`data/eval/questions_v3.json` 把评测集从 33 条扩到 56 条（9 负样本 / 7 陷阱题 / 5 同义改写 / 7 推理题），每条带 `type` 与 `difficulty`。指标按正负样本拆开（下表为 **Day24 bigram 优化后**的当前值）：
 
 | 口径 | recall@3 | answer_hit | rejection |
 | --- | --- | --- | --- |
-| legacy 全样本（含 9 负样本） | 0.696 | 0.607 | — |
-| 正样本（47 条） | 0.83 | 0.723 | — |
+| legacy 全样本（含 9 负样本） | 0.75 | 0.679 | — |
+| 正样本（47 条） | 0.894 | 0.809 | — |
 | 负样本（9 条） | — | — | 0.0 |
 
-**为什么负样本不能用 recall 口径**：负样本的问题在知识库里本就没有答案，检索层返回空/无关片段是正确行为，recall 恒为 0 不该算失败。把负样本混进 recall 会把正样本 0.83 拉到 0.696。所以正样本看 recall/hit，负样本单独看 rejection（正确拒答率）。legacy 全样本口径仍保留在报告里，W2 的 0.788/0.697 可原样复现。
+**为什么负样本不能用 recall 口径**：负样本的问题在知识库里本就没有答案，检索层返回空/无关片段是正确行为，recall 恒为 0 不该算失败。把负样本混进 recall 会把正样本 0.894 拉到 0.75。所以正样本看 recall/hit，负样本单独看 rejection（正确拒答率）。legacy 全样本口径仍保留在报告里，W2 的 0.788/0.697 可通过切回 char 模式原样复现。
 
-**分层定位问题**（按题型 recall）：detail 0.9 / comparison 1.0 / trap 1.0 / reasoning 1.0 / definition 0.667 / **synonym 0.2**。同义改写是本地哈希 embedding 的死穴——它只做字符级切分，"overlap/重叠"、"嵌入/Embedding"、"切块/chunk"被当成无关词。这不是题目出错，恰恰是 `embedding-guide.md` 写明的弱点，评测集把它量化出来了。这也是 W2 真实 embedding 方案 recall 更高的原因。
+**分层看题型**（按 recall）：comparison / trap / reasoning 均 1.0、detail 0.85、definition 0.833、synonym 0.8。所有新增题的答案关键词都先在 10 个真实 chunk 里核对存在，避免"无解题"。负样本 rejection=0 是 mock 回答的局限（直接拼接 contexts 前 2 段，不会说"资料中没有"），真实 API 下应能拒答，待 Day 25 加检索层阈值处理。
 
-负样本 rejection=0 是 mock 回答的局限（它直接拼接 contexts 前 2 段，不会说"资料中没有"），真实 API 下应能拒答，待 Day 25 加检索层阈值处理。所有新增题的答案关键词都先在 10 个真实 chunk 里核对存在，避免"无解题"。
+### 零依赖检索优化：char → bigram（W5 Day 24）
+
+Day23 的分层指标把同义改写的弱点量化出来：char 模式下 synonym recall 仅 **0.2**。根因是本地哈希 embedding 只做字符级切分，overlap/重叠、嵌入/Embedding、切块/chunk 被当成无关词。
+
+**对比四种组合后选 bigram + TOP_K=3**（不扩大召回窗口、不增加 token 成本）：
+
+| 模式 | 正样本 recall | synonym recall | v2 基线 recall/hit |
+| --- | --- | --- | --- |
+| char + TOP_K=3（W2 基线） | 0.83 | 0.2 | 0.788 / 0.697 |
+| **bigram + TOP_K=3（当前默认）** | **0.894** | **0.8** | 0.848 / 0.788 |
+
+bigram 零依赖：中文额外生成 2-gram 保留相邻字信息，再用 `SYNONYMS` 表把变体归一到代表词（overlap/重合 → 重叠）。三种模式都保留，切回 char 可复现历史数字。测试用 `unittest.mock.patch` 在内存里分别建索引，锁死两组指标——注意 query 与 index 必须用同一种 embedding，否则基线会错乱（测试里踩过这个坑）。
+
+**面试话术**：零依赖不等于效果差。bigram + 手工同义词表是"没有语义向量时的最优折中"，在 TOP_K 不变的前提下把同义改写召回翻了 4 倍；真正的语义向量（api 模式）是下一步，但零依赖方案保证项目在任何环境都能跑出像样效果。
 
 ## Agent 最小骨架（W3 Day 11）
 
@@ -371,9 +384,10 @@ curl.exe -N -X POST http://127.0.0.1:8000/agent/stream -H "Content-Type: applica
 - [x] 本地容器部署实测：/health + /agent + /agent/stream（W4 Day 21）
 - [x] 多步工具调用评测集 + 五类指标 + 第四周周报（W4 Day 22）
 - [x] RAG 评测集扩容至 56 题 + 正负样本分层指标（W5 Day 23）
+- [x] 零依赖检索优化 bigram：同义改写 recall 0.2 → 0.8（W5 Day 24）
 - [ ] 论文卡片（W9）
 - [ ] 完整仓库 + 简历 + 投递（W12）
 
 ## 下一步
 
-按 `WEEK1.md` 逐天推进。W5 主线是 RAG 评测深耕：Day 23 已完成评测集扩容至 56 题 + 分层指标；下一步 Day 24 针对同义改写 recall 0.2 做检索优化，Day 25 处理负样本拒答（rejection 0），Day 27 写 W5 周报并同步 GitHub。W4 及之前的全部内容已同步到 GitHub。远程 SSH 于 12-14 连接超时，W5 文件待网络恢复后补同步。远程 Docker 部署仍受 `docker` 组权限限制，需管理员加组后再做。
+按 `WEEK1.md` 逐天推进。W5 主线是 RAG 评测深耕：Day 23 完成评测集扩容至 56 题 + 分层指标，Day 24 用 bigram 零依赖方案把同义改写 recall 从 0.2 提到 0.8；下一步 Day 25 处理负样本拒答（rejection 0），Day 26 尝试真实 LLM 评测（API 不通则记录回退），Day 27 写 W5 周报并同步 GitHub。W4 及之前的全部内容已同步到 GitHub。远程 SSH 于 12-14 连接超时，W5 文件待网络恢复后补同步。远程 Docker 部署仍受 `docker` 组权限限制，需管理员加组后再做。
