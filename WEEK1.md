@@ -461,7 +461,7 @@
 目标：回到 RAG 主线，**把两层评测做扎实**——评测集扩容、指标分层、暴露并量化检索层弱点。用户选择先做「RAG 评测扩容」方向（另一备选「真实 LLM 驱动 Agent」因 API 长期限流暂缓）。
 
 - [x] Day 23 周一｜评测集扩容 + 分层指标：v2 的 33 题扩到 v3 的 56 题，新增负样本/陷阱题/同义改写，指标按正负样本分层
-- [ ] Day 24 周二｜针对分层暴露的弱点做检索优化（同义改写 recall 仅 0.2）
+- [x] Day 24 周二｜针对分层暴露的弱点做零依赖检索优化（同义改写 recall 0.2 → 0.8）
 - [ ] Day 25 周三｜负样本拒答：让检索层在无相关内容时不硬凑片段
 - [ ] Day 26 周四｜真实 LLM 评测尝试（API 不通则记录原因并回退）
 - [ ] Day 27 周五｜W5 周报 + GitHub 同步
@@ -494,3 +494,26 @@
 - **题目设计依据**：每条新增题的 `answer_keywords` 都先在 10 个真实 chunk 里核对过原文确实包含该词，避免出现"无解题"。v2 中「向量库为什么能让检索变快」的关键词误写为"余弦相似度"，v3 已修正为"大规模检索"。
 - **面试话术**：评测扩容不是堆题量，而是给题打标签、分层看指标。负样本用 recall 评价是常见错误——它本就不该被检索到，recall=0 是正确行为。分层后能一眼定位问题在检索层（同义改写）还是生成层（拒答）。
 - **远程验证受阻**：12-14 晚 SSH `10.152.147.1` 连接超时（校园网/服务器暂不可达），本地已全绿，远程同步待网络恢复后补做，不阻塞进度。
+
+## Day 24 周二｜零依赖检索优化（4h）
+
+- [x] 把默认 `LOCAL_EMBED_MODE` 从 `char` 改为 `bigram`（2-gram + 同义词归一）
+- [x] 重建 `data/index.json`，实测 v3 同义改写 recall 0.2 → 0.8，正样本 recall 0.83 → 0.894
+- [x] 用 mock patch 锁死两种模式基线：char 可复现 W2 的 0.788/0.697，bigram 提升到 0.848/0.788
+- [x] 新增 4 个测试（分模式基线、同义改写提升、默认模式、同义词归一），全量 50/50 通过
+- [x] 确认 `TOP_K=3` 不变：bigram 在 TOP_K=3 即达最优，无需扩大召回窗口（不增加 token 成本）
+
+完成判定：零依赖方案显著改善同义改写 recall，历史基线可通过切回 char 复现，测试全绿。
+
+## Day 24 记录（2026-12-14）
+
+- **问题定位**：Day23 暴露 synonym recall 仅 0.2。诊断发现根因有两层——一是本地哈希 embedding 只做字符级切分，overlap/重叠、嵌入/Embedding、切块/chunk 被当成无关词；二是关键词所在 chunk 常排在第 4 名以后，TOP_K=3 够不到。
+- **方案选择**：对比了四种组合（char/bigram × TOP_K 3/5/8），结论是 **bigram + TOP_K=3 最优**——synonym recall 0.2 → 0.8、正样本 recall 0.83 → 0.894，且不必把 TOP_K 扩到 5/8（扩大窗口会多塞片段、增加 token 成本）。bigram 是零依赖的：中文额外生成 2-gram 保留相邻字信息，再用 `SYNONYMS` 表把变体归一到代表词（overlap/重合 → 重叠）。
+- **数据对比**（v3，56 题）：
+  - char + TOP_K=3：正样本 recall 0.83 / synonym 0.2（Day23 基线）
+  - bigram + TOP_K=3：正样本 recall 0.894 / synonym 0.8，detail 0.85、definition 0.833，trap/reasoning/comparison 均 1.0
+  - v2（33 题）char 0.788/0.697 → bigram 0.848/0.788
+- **向后兼容**：`config.py` 默认改为 bigram，但三种模式都保留；要复现 W2 数字只需 `LOCAL_EMBED_MODE=char python scripts/build_index.py` 重建索引。测试用 `unittest.mock.patch` 在内存里分别建 char/bigram 索引，锁死两组数字，不污染全局默认。
+- **一个测试陷阱**：最初 `build_store()` 只 patch 了文档向量化，但 `run()` 内部的 `embed_query()` 读全局 config，导致 query 用 bigram、store 用 char 的模式错配，char 基线测出 0.606。修正为 `run_with_mode()` 把整个评测过程包在同一个 patch 里，基线恢复 0.788。这个坑值得记：向量检索必须保证 query 和 index 用同一种 embedding。
+- **生成层未变**：pos_hit 仍是 0.809（bigram）vs 0.723（char）——检索改善后 hit 也涨了，但 mock 只拼接 contexts 前 2 段，仍不是真实生成质量。负样本 rejection 仍为 0，留待 Day 25。
+- **面试话术**：零依赖不等于效果差。bigram + 手工同义词表是"没有语义向量时的最优折中"——它把 overlap≈重叠这类领域同义词显式注入，用 2-gram 保留部分上下文，在 TOP_K 不变的前提下把同义改写召回翻了 4 倍。真正的语义向量（api 模式）是下一步，但零依赖方案保证项目在任何环境都能跑出像样的效果。
