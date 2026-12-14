@@ -27,7 +27,11 @@ Agent 在配置 `.env` 的 `API_KEY` 后自动走真实模型；没有 key 时�
 - `VECTOR_BACKEND`：`python`（默认，零依赖）或 `faiss`（需 `pip install faiss-cpu numpy`）。
 - `CHUNK_SIZE` / `CHUNK_OVERLAP` / `TOP_K`：切分与检索参数。
 
-评测集切换：`python scripts/evaluate.py data/eval/questions_v2.json`（33 条，7 类难度）。
+评测集切换：
+- `python scripts/evaluate.py data/eval/questions_v2.json`（33 条，W2 基线）
+- `python scripts/evaluate.py data/eval/questions_v3.json`（56 条，W5 扩容版，含正负样本分层指标）
+
+不传参数则跑默认的 `questions.json`（20 条）。指定评测集时报告写入 `data/eval/<名字>_report.json`，不覆盖旧的 `eval_report.json`。
 
 ## 目录结构
 
@@ -42,14 +46,14 @@ genai-intern/
 │   ├── vectorstore.py    python / faiss 两种后端
 │   ├── llm.py            OpenAI 兼容 Chat 接口 + tools 降级
 │   ├── rag.py            建索引 + 问答管线
-│   ├── evaluate.py       两层评测（含负样本拒答判定）
+│   ├── evaluate.py       两层评测（正负样本分层 + 拒答判定）
 │   ├── tools.py          工具注册表 + calculator/current_time/knowledge_search/记忆工具
 │   └── agent.py          最小 Agent 循环：工具调用 → 结果回填 → 最终回答
 ├── scripts/              命令行入口（含 agent.py）
 ├── comparison/           LangChain 对照实现 + 七环节对照表
 ├── cv-portfolio/         CV 副线：灾难性遗忘 + ViT-MNIST + 消融实验（详见其 README）
 ├── data/raw/             3 篇知识库文档（md/txt）
-├── data/eval/            评测问题（questions.json 20 条 / questions_v2.json 33 条）
+├── data/eval/            评测问题（questions.json 20 / questions_v2.json 33 / questions_v3.json 56 条）
 └── tests/                冒烟测试 + Agent 测试
 ```
 
@@ -88,6 +92,22 @@ python3 scripts/ask.py "RAG 是什么"
 2. **评测口径决定数字**：负样本的正确行为是拒答，必须单独判定，否则永远算 0。修正后 hit 从 0.848 涨到 0.909——不是模型变聪明，是指标算对了。
 3. **真实 embedding 的价值**：语义向量天然理解 overlap≈重叠，recall 比 hash 高 12 个百分点；bigram + 同义词是零依赖下的有效折中。
 4. **可复现性**：问答场景 `temperature=0`，连跑两次结果一致。
+
+### 评测集扩容 + 分层指标（W5 Day 23）
+
+`data/eval/questions_v3.json` 把评测集从 33 条扩到 56 条（9 负样本 / 7 陷阱题 / 5 同义改写 / 7 推理题），每条带 `type` 与 `difficulty`。指标按正负样本拆开：
+
+| 口径 | recall@3 | answer_hit | rejection |
+| --- | --- | --- | --- |
+| legacy 全样本（含 9 负样本） | 0.696 | 0.607 | — |
+| 正样本（47 条） | 0.83 | 0.723 | — |
+| 负样本（9 条） | — | — | 0.0 |
+
+**为什么负样本不能用 recall 口径**：负样本的问题在知识库里本就没有答案，检索层返回空/无关片段是正确行为，recall 恒为 0 不该算失败。把负样本混进 recall 会把正样本 0.83 拉到 0.696。所以正样本看 recall/hit，负样本单独看 rejection（正确拒答率）。legacy 全样本口径仍保留在报告里，W2 的 0.788/0.697 可原样复现。
+
+**分层定位问题**（按题型 recall）：detail 0.9 / comparison 1.0 / trap 1.0 / reasoning 1.0 / definition 0.667 / **synonym 0.2**。同义改写是本地哈希 embedding 的死穴——它只做字符级切分，"overlap/重叠"、"嵌入/Embedding"、"切块/chunk"被当成无关词。这不是题目出错，恰恰是 `embedding-guide.md` 写明的弱点，评测集把它量化出来了。这也是 W2 真实 embedding 方案 recall 更高的原因。
+
+负样本 rejection=0 是 mock 回答的局限（它直接拼接 contexts 前 2 段，不会说"资料中没有"），真实 API 下应能拒答，待 Day 25 加检索层阈值处理。所有新增题的答案关键词都先在 10 个真实 chunk 里核对存在，避免"无解题"。
 
 ## Agent 最小骨架（W3 Day 11）
 
@@ -350,9 +370,10 @@ curl.exe -N -X POST http://127.0.0.1:8000/agent/stream -H "Content-Type: applica
 - [x] 容器化 Dockerfile + .dockerignore（W4 Day 20，本地镜像构建成功）
 - [x] 本地容器部署实测：/health + /agent + /agent/stream（W4 Day 21）
 - [x] 多步工具调用评测集 + 五类指标 + 第四周周报（W4 Day 22）
+- [x] RAG 评测集扩容至 56 题 + 正负样本分层指标（W5 Day 23）
 - [ ] 论文卡片（W9）
 - [ ] 完整仓库 + 简历 + 投递（W12）
 
 ## 下一步
 
-按 `WEEK1.md` 逐天推进。W4 剩余：CV 论文自读（Day 23，用户自己安排）→ 休息 / 补做（Day 24）。W4 周报已完成，Day 20–Day 22 文件已同步到 GitHub。远程 Docker 部署仍受 `docker` 组权限限制，需管理员加组后再做。
+按 `WEEK1.md` 逐天推进。W5 主线是 RAG 评测深耕：Day 23 已完成评测集扩容至 56 题 + 分层指标；下一步 Day 24 针对同义改写 recall 0.2 做检索优化，Day 25 处理负样本拒答（rejection 0），Day 27 写 W5 周报并同步 GitHub。W4 及之前的全部内容已同步到 GitHub。远程 SSH 于 12-14 连接超时，W5 文件待网络恢复后补同步。远程 Docker 部署仍受 `docker` 组权限限制，需管理员加组后再做。
