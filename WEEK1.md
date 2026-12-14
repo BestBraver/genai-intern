@@ -517,3 +517,19 @@
 - **一个测试陷阱**：最初 `build_store()` 只 patch 了文档向量化，但 `run()` 内部的 `embed_query()` 读全局 config，导致 query 用 bigram、store 用 char 的模式错配，char 基线测出 0.606。修正为 `run_with_mode()` 把整个评测过程包在同一个 patch 里，基线恢复 0.788。这个坑值得记：向量检索必须保证 query 和 index 用同一种 embedding。
 - **生成层未变**：pos_hit 仍是 0.809（bigram）vs 0.723（char）——检索改善后 hit 也涨了，但 mock 只拼接 contexts 前 2 段，仍不是真实生成质量。负样本 rejection 仍为 0，留待 Day 25。
 - **面试话术**：零依赖不等于效果差。bigram + 手工同义词表是"没有语义向量时的最优折中"——它把 overlap≈重叠这类领域同义词显式注入，用 2-gram 保留部分上下文，在 TOP_K 不变的前提下把同义改写召回翻了 4 倍。真正的语义向量（api 模式）是下一步，但零依赖方案保证项目在任何环境都能跑出像样的效果。
+
+## Day 24 补丁｜索引模式一致性校验（2026-12-14）
+
+- [x] `VectorStore.save()` 把 `LOCAL_EMBED_MODE` 写进 `index.json` 的 `embed_mode` 元数据
+- [x] `VectorStore.load()` 检测元数据与当前 config 不符时发 `RuntimeWarning`，提示重建索引
+- [x] 新增 `check_embed_mode()` 纯函数：ok / mismatch / unknown 三态，旧索引无字段判 unknown 不告警（向后兼容）
+- [x] 新增 `tests/test_index_consistency.py` 8 个测试（元数据写入、三态判定、load 告警/静默、真实索引向量指纹）
+- [x] 重建索引写入元数据，向量指纹相似度回到 1.0；全量测试 50 → 58，58/58 通过
+
+### 补丁记录
+
+- **触发**：复盘 TOP_K 为什么定 3 时，发现落盘 `data/index.json` 是 char 模式建的向量，而 `config.py` 在 Day24 已默认改成 bigram——两者错配，向量相似度仅 0.26（69 维 vs 78 维非零）。后果是直接跑评测得 0.429，而文档记的是 0.75，检索结果不可信。这跟 Day24 记录的"query 和 index 必须同种 embedding"是同一类坑，只是发生在落盘索引上，之前的内存测试覆盖不到。
+- **修复**：`build_index.py` 重建索引（bigram），报告恢复到 0.75/0.894，向量指纹相似度 1.0。
+- **三层防护**：① save 时写 `embed_mode` 元数据，让索引自带"我是用什么建的"；② `check_embed_mode()` 三态判定供测试与排查；③ load 时在 mismatch 时告警，避免静默用错向量。旧索引无字段判 unknown，不告警，保持向后兼容。
+- **测试设计**：临时索引文件覆盖四种状态（save 写入、一致、错配、旧索引），不碰真实索引；另有一条 `TestRealIndexFingerprint` 直接校验落盘索引元数据与当前 config 一致，并抽样重算向量余弦相似度 > 0.99——这条正是锁住本次真 bug 的回归测试。
+- **TOP_K 为什么是 3**：扫 1/2/3/5/8/10 发现，正样本 recall 随 K 单调上升（0.66 → 1.0）是 `recall@k` 定义决定的（塞的片段越多越容易命中，K=全库时必然 1.0），不是检索变强；而真正衡量生成质量的 answer_hit 在 K=2 就饱和到 0.679，之后再也不动（mock 只拼前 2 段）。加上边际收益递减（K=3→5→8 的 recall 增幅从 0.063 降到 0.022）与 token 成本线性上涨，3 是 recall 够用、噪声可控、成本合理的甜点。面试话术：TOP_K 要用下游答案质量选，不是用检索指标选。
