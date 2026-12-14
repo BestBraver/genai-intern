@@ -1,12 +1,44 @@
 import json
+import os
+import sys
 import unittest
 from pathlib import Path
-
-from src.evaluate import _aggregate, answer_hit, load_eval, recall_at_k, run
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+import config
+from src.chunking import chunk_documents
+from src.evaluate import _aggregate, answer_hit, load_eval, recall_at_k, run
+from src.loaders import load_documents
+from src.vectorstore import VectorStore
+
 V2 = ROOT / "data" / "eval" / "questions_v2.json"
 V3 = ROOT / "data" / "eval" / "questions_v3.json"
+
+
+def build_store(mode):
+    """在内存里用指定模式建索引，不落盘、不改全局默认，便于锁死两种模式的基线数字。"""
+    from src import embeddings
+    docs = load_documents()
+    chunks = chunk_documents(docs)
+    with patch.object(config, "LOCAL_EMBED_MODE", mode):
+        vectors = embeddings.embed_texts([c["text"] for c in chunks])
+    store = VectorStore()
+    store.add([
+        {"id": c["id"], "text": c["text"], "meta": c["meta"], "vector": v}
+        for c, v in zip(chunks, vectors)
+    ])
+    store.build()
+    return store
+
+
+def run_with_mode(path, mode):
+    """用同一模式同时做文档向量化与查询向量化，避免 query/store 模式错配。"""
+    store = build_store(mode)
+    with patch.object(config, "LOCAL_EMBED_MODE", mode):
+        return run(path, store=store)
 
 
 class TestAggregate(unittest.TestCase):
@@ -72,11 +104,36 @@ class TestEvalData(unittest.TestCase):
         self.assertIn("by_type", report)
         self.assertIn("by_difficulty", report)
 
-    def test_v2_legacy_metrics_unchanged(self):
-        # W2 记录的基线：recall@3=0.788, answer_hit=0.697
-        report = run(V2)
+    def test_v2_char_baseline_locked(self):
+        # W2 记录的 char 基线：recall@3=0.788, answer_hit=0.697，切回 char 必须能复现
+        report = run_with_mode(V2, "char")
         self.assertEqual(report["recall@k"], 0.788)
         self.assertEqual(report["answer_hit"], 0.697)
+
+    def test_v2_bigram_optimized_metrics(self):
+        # W5 Day24 零依赖优化后：v2 在 bigram 下 recall/hit 提升
+        report = run_with_mode(V2, "bigram")
+        self.assertGreater(report["recall@k"], 0.788)
+        self.assertGreater(report["answer_hit"], 0.697)
+
+    def test_bigram_improves_synonym_recall(self):
+        # 同义改写是 char 的死穴，bigram + 同义词归一应显著提升
+        char_report = run_with_mode(V3, "char")
+        bigram_report = run_with_mode(V3, "bigram")
+        char_syn = char_report["by_type"]["synonym"]["recall@k"]
+        bigram_syn = bigram_report["by_type"]["synonym"]["recall@k"]
+        self.assertGreater(bigram_syn, char_syn)
+        self.assertGreaterEqual(bigram_syn, 0.8)
+
+    def test_default_mode_is_bigram(self):
+        self.assertEqual(config.LOCAL_EMBED_MODE, "bigram")
+
+    def test_synonyms_normalize_variants(self):
+        from src.utils import tokenize
+        # overlap 的中文变体应归一到同一代表词
+        self.assertIn("重叠", tokenize("overlap", "bigram"))
+        self.assertIn("重叠", tokenize("重叠", "bigram"))
+        self.assertIn("重叠", tokenize("重合", "bigram"))
 
 
 class TestScoring(unittest.TestCase):
