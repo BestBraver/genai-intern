@@ -1,4 +1,5 @@
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -46,8 +47,13 @@ class SmokeTest(unittest.TestCase):
         self.assertEqual(hits[0][0]["id"], "0")
 
     def test_full_pipeline(self):
-        store, n = build_index()
-        self.assertGreater(n, 0)
+        # 写到临时文件：setUp 把模式 patch 成 char，若落盘到真实 index.json
+        # 会把 bigram 索引覆盖成 char，造成索引/配置错配（曾真实发生过）。
+        with tempfile.TemporaryDirectory() as d:
+            save_path = Path(d) / "index.json"
+            store, n = build_index(save_path=save_path)
+            self.assertGreater(n, 0)
+            self.assertTrue(save_path.exists())
         result = ask("RAG 是什么", store)
         self.assertTrue(result["answer"])
         self.assertTrue(result["contexts"])
