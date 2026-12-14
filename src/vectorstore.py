@@ -1,4 +1,5 @@
 import json
+import warnings
 
 import config
 
@@ -52,17 +53,48 @@ class VectorStore:
         return scored[:top_k]
 
     def save(self, path=None):
+        """落盘时把构建用的 embedding 模式写进元数据，供加载时校验。
+
+        items 里的向量由 embed_texts 按 config.LOCAL_EMBED_MODE 生成，所以这里
+        记录当前模式即代表索引的真实构建模式；加载时若与配置不符就会告警。
+        """
         path = path or config.INDEX_PATH
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            json.dumps({"backend": self.backend, "items": self.items}, ensure_ascii=False),
-            encoding="utf-8",
-        )
+        payload = {
+            "backend": self.backend,
+            "embed_mode": config.LOCAL_EMBED_MODE,
+            "items": self.items,
+        }
+        path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        return path
+
+    @staticmethod
+    def check_embed_mode(data):
+        """校验索引元数据里的 embed_mode 是否与当前配置一致。
+
+        返回 (status, stored, current)：
+          - ok      一致
+          - mismatch 不一致，检索会用到错误的向量
+          - unknown  旧索引没有该字段，无法校验（不告警，保持向后兼容）
+        """
+        current = config.LOCAL_EMBED_MODE
+        stored = data.get("embed_mode")
+        if not stored:
+            return "unknown", None, current
+        return ("ok" if stored == current else "mismatch"), stored, current
 
     @classmethod
     def load(cls, path=None):
         path = path or config.INDEX_PATH
         data = json.loads(path.read_text(encoding="utf-8"))
+        status, stored, current = cls.check_embed_mode(data)
+        if status == "mismatch":
+            warnings.warn(
+                f"索引由 embed_mode={stored} 构建，但当前 config.LOCAL_EMBED_MODE={current}；"
+                "检索向量与索引不同模式，结果不可信。请运行 python scripts/build_index.py 重建索引。",
+                RuntimeWarning,
+                stacklevel=2,
+            )
         store = cls(data.get("backend", "python"))
         store.add(data["items"])
         store.build()
