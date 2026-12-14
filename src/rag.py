@@ -4,7 +4,8 @@ from .loaders import load_documents
 from .vectorstore import VectorStore
 
 
-def build_index(folder=None):
+def build_index(folder=None, save_path=None):
+    """构建索引并落盘。save_path 可指定保存位置，测试用它写临时文件避免污染真实索引。"""
     docs = load_documents(folder)
     chunks = chunk_documents(docs)
     vectors = embeddings.embed_texts([c["text"] for c in chunks])
@@ -15,7 +16,7 @@ def build_index(folder=None):
     store = VectorStore()
     store.add(items)
     store.build()
-    store.save()
+    store.save(save_path)
     return store, len(chunks)
 
 
