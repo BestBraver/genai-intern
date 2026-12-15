@@ -39,5 +39,8 @@ LOCAL_EMBED_MODE = get("LOCAL_EMBED_MODE", "bigram").lower()  # char / bigram / 
 CHUNK_SIZE = int(get("CHUNK_SIZE", "300"))
 CHUNK_OVERLAP = int(get("CHUNK_OVERLAP", "50"))
 TOP_K = int(get("TOP_K", "3"))
+# W5 Day25 负样本拒答：query 内容词在检索片段中的覆盖率低于此值时判为无证据。
+# 0.10 是实测帕累托点——零误杀正样本的前提下拒答率最高（5/9），见 WEEK1.md Day25 记录。
+EVIDENCE_GATE_THRESHOLD = float(get("EVIDENCE_GATE_THRESHOLD", "0.10"))
 DATA_DIR = ROOT / "data"
 INDEX_PATH = DATA_DIR / "index.json"
