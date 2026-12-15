@@ -3,6 +3,22 @@
 按逐日迭代记录项目变更，格式参考 [Keep a Changelog](https://keepachangelog.com/)。
 学习过程记录见 `WEEK1.md`，项目总览见 `README.md`。
 
+## [Day 25] - 2026-12-15 — 负样本拒答（证据门）
+
+### Added
+- `config.EVIDENCE_GATE_THRESHOLD=0.10`：query 内容词覆盖率阈值，实测零误杀帕累托点。
+- `src/rag.py` 的 `evidence_coverage()` / `evidence_gate()`：零依赖证据门，覆盖率不足时清空 contexts。
+- `src/llm.py` 的 `REFUSAL_ANSWER`：空 contexts 时 mock 与真实 API 统一短路拒答。
+- `tests/test_evidence_gate.py`：13 个测试（覆盖率判据、阈值行为、拒答短路、端到端非回归）。
+
+### Changed
+- `ask()` 在检索后接证据门；生成层不再拿空资料硬答。
+- v3 指标：rejection 0 → 0.556（5/9），positive recall 0.894 / hit 0.809 不变，legacy hit 0.679 → 0.768。
+
+### Notes
+- 扫阈值 0→0.5 全曲线：0.10 零误杀拒对 5/9；0.425 虽全拒对但误杀 14/47 正样本，刻意不选。
+- 4 个漏拒负样本（Embedding 模型 / 评测集条数 / 月调用费用 / token 单价）词面与库重合但无答案，是 hash embedding 能力边界，如实记录，待真实向量方案改善。
+
 ## [Day 24 补丁] - 2026-12-14 — 索引模式一致性校验
 
 ### Added
