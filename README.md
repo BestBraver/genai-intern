@@ -95,17 +95,31 @@ python3 scripts/ask.py "RAG 是什么"
 
 ### 评测集扩容 + 分层指标（W5 Day 23）
 
-`data/eval/questions_v3.json` 把评测集从 33 条扩到 56 条（9 负样本 / 7 陷阱题 / 5 同义改写 / 7 推理题），每条带 `type` 与 `difficulty`。指标按正负样本拆开（下表为 **Day24 bigram 优化后**的当前值）：
+`data/eval/questions_v3.json` 把评测集从 33 条扩到 56 条（9 负样本 / 7 陷阱题 / 5 同义改写 / 7 推理题），每条带 `type` 与 `difficulty`。指标按正负样本拆开（下表为 **Day25 拒答上线后**的当前值）：
 
 | 口径 | recall@3 | answer_hit | rejection |
 | --- | --- | --- | --- |
-| legacy 全样本（含 9 负样本） | 0.75 | 0.679 | — |
+| legacy 全样本（含 9 负样本） | 0.75 | 0.768 | — |
 | 正样本（47 条） | 0.894 | 0.809 | — |
-| 负样本（9 条） | — | — | 0.0 |
+| 负样本（9 条） | — | — | 0.556 |
 
 **为什么负样本不能用 recall 口径**：负样本的问题在知识库里本就没有答案，检索层返回空/无关片段是正确行为，recall 恒为 0 不该算失败。把负样本混进 recall 会把正样本 0.894 拉到 0.75。所以正样本看 recall/hit，负样本单独看 rejection（正确拒答率）。legacy 全样本口径仍保留在报告里，W2 的 0.788/0.697 可通过切回 char 模式原样复现。
 
-**分层看题型**（按 recall）：comparison / trap / reasoning 均 1.0、detail 0.85、definition 0.833、synonym 0.8。所有新增题的答案关键词都先在 10 个真实 chunk 里核对存在，避免"无解题"。负样本 rejection=0 是 mock 回答的局限（直接拼接 contexts 前 2 段，不会说"资料中没有"），真实 API 下应能拒答，待 Day 25 加检索层阈值处理。
+**分层看题型**（按 recall）：comparison / trap / reasoning 均 1.0、detail 0.85、definition 0.833、synonym 0.8。所有新增题的答案关键词都先在 10 个真实 chunk 里核对存在，避免"无解题"。负样本 rejection 从 0 提到 0.556，实现见下方 Day25 段落。
+
+### 负样本拒答：检索层证据门（W5 Day 25）
+
+rejection 0 的根因有两层：mock 无条件拼接 context 前 2 段；更根本的是 hash embedding 下正负样本 top1 相似度完全重叠（负 0.142–0.330 / 正 0.125–0.533），单靠分数阈值分不开。改用**query 内容词覆盖率**判据——内容词（bigram 去停用词）出现在 top3 片段里的比例，负样本 0.00–0.40 / 正样本 0.11–1.00，区分度更好。
+
+| 阈值 | rejection | 拒对 | 误杀正样本 | 评价 |
+| ---: | ---: | ---: | ---: | --- |
+| **0.10** | **0.556** | **5/9** | **0** | **零误杀帕累托点（选用）** |
+| 0.125–0.25 | 0.556 | 5/9 | 1→5 | 坏区间：拒答不涨、误杀涨 |
+| 0.425 | 1.000 | 9/9 | 14 | 全拒对但正样本 recall 掉到约 0.70 |
+
+实现：`config.EVIDENCE_GATE_THRESHOLD=0.10`；`src/rag.py` 的 `evidence_gate()` 在覆盖率不足时清空 contexts，空 contexts 由 `src/llm.py` 统一短路拒答（mock 与真实 API 一致，真实 API 省一次调用）。**正样本 recall 0.894 / hit 0.809 完全不变**，是本次改动的关键非回归证据。
+
+4 个漏拒的负样本（Embedding 模型 / 评测集条数 / 月调用费用 / token 单价）词面在库里高频出现但库里确实没答案——hash embedding 分不出"词面重合"和"真有答案"，是能力边界，如实记录，待真实向量方案（api 模式）改善。面试话术：**拒答不能只靠提示词，检索层要先有证据门；选阈值讲帕累托——宁可漏拒不可误拒，误杀正样本是检索质量的真实退化。**
 
 ### 零依赖检索优化：char → bigram（W5 Day 24）
 
@@ -391,9 +405,11 @@ curl.exe -N -X POST http://127.0.0.1:8000/agent/stream -H "Content-Type: applica
 - [x] 多步工具调用评测集 + 五类指标 + 第四周周报（W4 Day 22）
 - [x] RAG 评测集扩容至 56 题 + 正负样本分层指标（W5 Day 23）
 - [x] 零依赖检索优化 bigram：同义改写 recall 0.2 → 0.8（W5 Day 24）
+- [x] 索引模式一致性校验（W5 Day 24 补丁）
+- [x] 负样本拒答证据门：rejection 0 → 0.556，零误杀（W5 Day 25）
 - [ ] 论文卡片（W9）
 - [ ] 完整仓库 + 简历 + 投递（W12）
 
 ## 下一步
 
-按 `WEEK1.md` 逐天推进。W5 主线是 RAG 评测深耕：Day 23 完成评测集扩容至 56 题 + 分层指标，Day 24 用 bigram 零依赖方案把同义改写 recall 从 0.2 提到 0.8；下一步 Day 25 处理负样本拒答（rejection 0），Day 26 尝试真实 LLM 评测（API 不通则记录回退），Day 27 写 W5 周报并同步 GitHub。W4 及之前的全部内容已同步到 GitHub。远程 SSH 于 12-14 连接超时，W5 文件待网络恢复后补同步。远程 Docker 部署仍受 `docker` 组权限限制，需管理员加组后再做。
+按 `WEEK1.md` 逐天推进。W5 主线是 RAG 评测深耕：Day 23 评测集扩容至 56 题 + 分层指标，Day 24 用 bigram 零依赖方案把同义改写 recall 从 0.2 提到 0.8 并加索引模式一致性校验，Day 25 用内容词覆盖率证据门把负样本 rejection 从 0 提到 0.556（零误杀）。下一步 Day 26 尝试真实 LLM 评测（API 不通则记录回退），Day 27 写 W5 周报并同步 GitHub。W4 及之前的全部内容已同步到 GitHub。远程 SSH 于 12-14 连接超时，W5 文件待网络恢复后补同步。远程 Docker 部署仍受 `docker` 组权限限制，需管理员加组后再做。
