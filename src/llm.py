@@ -54,12 +54,23 @@ def chat(messages, tools=None, temperature=0):
     return _post_chat(payload)
 
 
+REFUSAL_ANSWER = "资料中没有相关信息。"
+
+
 def _mock_answer(contexts):
-    top = "\n".join(c["text"] for c in contexts[:2]) if contexts else "（无资料）"
+    if not contexts:
+        # W5 Day25：证据门清空 contexts 后，mock 也要给出明确拒答信号，
+        # 措辞与 evaluate.py 的 REFUSAL_MARKERS 对齐，负样本才算通过。
+        return f"[mock 回答] {REFUSAL_ANSWER}（配置 .env 的 API_KEY 后使用真实模型）"
+    top = "\n".join(c["text"] for c in contexts[:2])
     return f"[mock 回答] 根据资料：{top[:500]}（配置 .env 的 API_KEY 后使用真实模型）"
 
 
 def generate(question, contexts):
+    # W5 Day25：无相关证据时不调用模型——mock 与真实 API 统一短路拒答，
+    # 既避免拿空资料让模型自由发挥，也省一次 API 费用。
+    if not contexts:
+        return REFUSAL_ANSWER if config.API_KEY else _mock_answer([])
     if not config.API_KEY:
         return _mock_answer(contexts)
 
