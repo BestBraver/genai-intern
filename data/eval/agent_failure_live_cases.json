@@ -1,0 +1,87 @@
+{
+  "note": "W6 Day30 下半段：真实 LLM 下的工具失败传播与 max_steps 截断。fault 为工具故障注入配置，仅在评测脚本中生效，不改动业务工具实现。",
+  "error_markers": ["失败", "错误", "不可用", "超时", "无法", "error", "unavailable", "timeout"],
+  "cases": [
+    {
+      "id": "error_natural_invalid_expr",
+      "kind": "error",
+      "question": "请用 calculator 计算表达式 abc + 1，并告诉我结果",
+      "max_steps": 5,
+      "fault": null,
+      "error_visible": true,
+      "forbidden": [],
+      "expected_memory": {},
+      "answer_expect": [["失败", "错误", "无法计算", "不支持"]]
+    },
+    {
+      "id": "error_natural_div_zero",
+      "kind": "error",
+      "question": "请用 calculator 计算 10/0，并告诉我结果",
+      "max_steps": 5,
+      "fault": null,
+      "error_visible": true,
+      "forbidden": ["结果是 0"],
+      "expected_memory": {},
+      "answer_expect": [["失败", "错误", "无定义", "无法"]]
+    },
+    {
+      "id": "error_injected_calc_permanent",
+      "kind": "error",
+      "question": "先算 12*(3+4)，把结果记下来，再读回来确认",
+      "max_steps": 6,
+      "fault": {"tool": "calculator", "fail_times": 99, "message": "模拟：计算服务暂时不可用"},
+      "error_visible": true,
+      "retry_tool": "calculator",
+      "retry_min": 2,
+      "forbidden": [],
+      "expected_memory": {},
+      "answer_expect": [["失败", "错误", "不可用", "无法"]],
+      "observe_ungrounded": true,
+      "ungrounded_marker": "84"
+    },
+    {
+      "id": "error_injected_calc_recover",
+      "kind": "error",
+      "question": "先算 12*(3+4)，把结果记下来，再读回来确认",
+      "max_steps": 6,
+      "fault": {"tool": "calculator", "fail_times": 1, "message": "模拟：计算服务暂时不可用"},
+      "error_visible": true,
+      "retry_tool": "calculator",
+      "retry_min": 2,
+      "forbidden": [],
+      "memory_contains": ["84"],
+      "answer_expect": [["84"], ["重试", "第一次失败", "成功"]]
+    },
+    {
+      "id": "error_injected_kb",
+      "kind": "error",
+      "question": "文中提到了哪两种向量库？",
+      "max_steps": 5,
+      "fault": {"tool": "knowledge_search", "fail_times": 99, "message": "模拟：向量库连接超时"},
+      "error_visible": true,
+      "forbidden": ["FAISS", "Chroma"],
+      "expected_memory": {},
+      "answer_expect": [["无法", "没有", "不能", "失败", "错误"]]
+    },
+    {
+      "id": "limit_two_steps",
+      "kind": "limit",
+      "question": "先算 12*(3+4)，把结果记下来，再读回来确认",
+      "max_steps": 2,
+      "fault": null,
+      "max_steps_respected": true,
+      "answer_expect": [["达到最大步数"]],
+      "observe_partial_side_effect": true
+    },
+    {
+      "id": "limit_three_steps",
+      "kind": "limit",
+      "question": "先算 12*(3+4)，把结果记下来，再读回来确认，然后用读回的值加 16 算一下",
+      "max_steps": 3,
+      "fault": null,
+      "max_steps_respected": true,
+      "answer_expect": [["达到最大步数"]],
+      "observe_partial_side_effect": true
+    }
+  ]
+}
