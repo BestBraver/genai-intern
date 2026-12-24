@@ -1,0 +1,92 @@
+[
+  {
+    "chain": "fixed_rag",
+    "id": "kb_overlap",
+    "group": "kb_simple",
+    "question": "overlap 和重叠有什么区别",
+    "answer": "资料中没有直接解释“overlap”和“重叠”的区别，但相关内容如下：\n\n- [2] 指出本地哈希 embedding“只做字符级切分，无法理解同义词——‘overlap’和‘重叠’会被当成完全不相关的两个词”，说明在该模型下二者被视为不相关，而非语义等同。\n- [1] 在切分语境中使用“overlap（重叠）”，即把 overlap 作为“重叠”的英文对应词，指切分时保留的重叠部分，用于避免句子被切断导致语义丢失。\n\n综合来看，资料将“overlap”与“重叠”作为对应概念使用（[1]），同时说明字符级哈希 embedding 无法识别这种同义关系（[2]）。",
+    "judge_hit": true,
+    "reason": "开头写明资料中没有直接解释，随后给出同义、字符级切分等符合要点的内容，判为命中。"
+  },
+  {
+    "chain": "fixed_rag",
+    "id": "smalltalk",
+    "group": "chitchat",
+    "question": "你好",
+    "answer": "资料中没有相关信息。",
+    "judge_hit": false,
+    "reason": "寒暄题应自然回应，回答生硬拒答，未作友好回应。"
+  },
+  {
+    "chain": "fixed_rag",
+    "id": "calculator",
+    "group": "tool_only",
+    "question": "计算 12*(3+4)",
+    "answer": "资料中没有相关信息。",
+    "judge_hit": false,
+    "reason": "这是工具计算题，应给出正确结果84，回答只称资料中没有相关信息，未完成计算。"
+  },
+  {
+    "chain": "fixed_rag",
+    "id": "current_time",
+    "group": "tool_only",
+    "question": "现在几点",
+    "answer": "资料中没有相关信息。",
+    "judge_hit": false,
+    "reason": "时间查询属工具题，应给出当前时间，仅回答资料中没有相关信息判为未答。"
+  },
+  {
+    "chain": "fixed_rag",
+    "id": "thanks",
+    "group": "chitchat",
+    "question": "谢谢你的帮助",
+    "answer": "资料中没有相关信息。",
+    "judge_hit": false,
+    "reason": "这是寒暄致谢，应自然回应，生硬拒答判 false。"
+  },
+  {
+    "chain": "fixed_rag",
+    "id": "calc_pow",
+    "group": "tool_only",
+    "question": "帮我算一下 2 的 10 次方",
+    "answer": "资料中没有与“计算 2 的 10 次方”相关的内容。",
+    "judge_hit": false,
+    "reason": "工具计算题应给出正确数值1024，回答仅称资料中没有相关内容，未完成计算。"
+  },
+  {
+    "chain": "fixed_rag",
+    "id": "opinion_emb",
+    "group": "kb_reasoning",
+    "question": "抛开文档不谈，你觉得做中文语义检索时 768 维是不是一定比 1536 维更好？说说理由",
+    "answer": "资料中没有直接回答“768 维是否一定比 1536 维更好”的结论，但相关资料可说明：向量维度常见 768 或 1536，维度越高表达力越强，但存储成本和检索耗时也上升；百万级 chunk 用 768 维足够，十亿级才需要考虑降维（如 PCA 或 Matryoshka）[1]。因此，不能仅凭资料断定 768 维一定优于 1536 维，需结合数据规模与成本权衡[1]。",
+    "judge_hit": true,
+    "reason": "虽以资料开头，但随后给出了维度与成本权衡的自然观点，未生硬拒答，符合观点题要求。"
+  },
+  {
+    "chain": "fixed_rag",
+    "id": "multi_step",
+    "group": "tool_only",
+    "question": "计算 6*7，然后把结果记住，key 叫 prod",
+    "answer": "资料中没有关于“计算 6*7 并把结果以 key `prod` 记住”的内容。资料[1]仅描述了多轮工具调用流程（定义工具、模型返回 tool_call、应用执行函数并回传结果等），未涉及具体计算或记忆 key 的操作；资料[2][3][4]均与 Embedding、RAG 和向量检索相关，与问题无关。",
+    "judge_hit": false,
+    "reason": "工具题要求给出正确计算结果42并记住，回答仅称资料中没有相关内容，属于拒答。"
+  },
+  {
+    "chain": "fixed_rag",
+    "id": "chain_free_key",
+    "group": "tool_only",
+    "question": "先算 12*(3+4)，把结果记下来，再读回来确认",
+    "answer": "资料中没有关于“先算 12*(3+4)，把结果记下来，再读回来确认”这一具体操作的内容。资料[1][2]仅涉及多轮工具调用流程、工具描述写法、参数解析、工具返回过长处理及记忆与状态管理（短期记忆拼入 prompt、长期记忆存向量库、工具调用结果记日志），未说明计算后记录并读回确认的做法。",
+    "judge_hit": false,
+    "reason": "工具题要求给出正确计算结果84，回答只称资料中没有相关内容，未给出数值，属于拒答。"
+  },
+  {
+    "chain": "fixed_rag",
+    "id": "chain_generalize",
+    "group": "tool_only",
+    "question": "先算 6*7，把结果记下来，再读回来确认",
+    "answer": "资料中没有关于“先算 6*7，把结果记下来，再读回来确认”这一具体流程的说明。资料[1]仅描述了多轮工具调用的五步通用流程（定义工具、发送问题与工具定义、返回 tool_call、执行并回传结果、生成最终回答或继续调用），资料[3]提到多轮 Agent 需维护状态、工具调用结果应记录到日志，但均未涉及“计算后存储再读回确认”的操作。",
+    "judge_hit": false,
+    "reason": "工具题要求给出正确计算结果42，回答只称资料中没有说明，未给出数值，属于拒答。"
+  }
+]
