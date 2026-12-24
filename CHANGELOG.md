@@ -3,6 +3,23 @@
 按逐日迭代记录项目变更，格式参考 [Keep a Changelog](https://keepachangelog.com/)。
 学习过程记录见 `WEEK1.md`，项目总览见 `README.md`。
 
+## [Day 26] - 2026-12-15 — 真实 LLM 评测（DeepSeek + 智谱 embedding-3）
+
+### Added
+- `scripts/evaluate_live.py`：同评测集三组对照（bigram+mock / api向量+mock / api向量+真实生成），报告独立落盘不覆盖历史基线。
+- `data/eval/questions_v3_api_mock_report.json`、`data/eval/questions_v3_live_report.json`：K=4 下的隔离组与完整链路报告。
+- `data/eval/questions_v3_live_judge.json`：LLM-as-judge 对失分题的复核记录。
+
+### Changed
+- `tests/test_eval_layered.py`、`tests/test_evidence_gate.py`、`tests/test_index_consistency.py`：用 `patch.multiple` 固定 `API_KEY` / `EMBED_KEY` / `EMBED_MODEL` / `LOCAL_EMBED_MODE` / `TOP_K=3`，消除本地 `.env` 对测试的污染。
+- `evaluate_live.py` 显式设 `TOP_K=4`；仓库默认与零依赖基线保持 `TOP_K=3` 不变。
+- `README.md`、`WEEK1.md`：补 Day26 三组对照表、TOP_K 重扫、失分题诊断与面试话术。
+
+### Notes
+- 完整链路 56 题全部真实调用、0 次 mock 回退：recall 1.000 / answer_hit 1.000 / rejection 1.000（K=4）。
+- K=3 时两道失分题：含 FAISS 片段排真实向量第 4 被截断（真失败）；"不会受"vs"不受"被关键词字符串匹配判 0（假阴性，LLM 判官确认语义一致，不改历史口径）。
+- 测试隔离修复前：6 失败、304 秒、真联网；修复后：72/72、6.1 秒。
+
 ## [Day 25] - 2026-12-15 — 负样本拒答（证据门）
 
 ### Added
