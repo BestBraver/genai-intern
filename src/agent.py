@@ -262,6 +262,27 @@ class Agent:
             print(f"[warn] LLM API failed, fallback to rule mock: {exc}")
             return RuleBasedMockLLM()(messages, tools=tools, temperature=0)
 
+    def _truncation_answer(self):
+        """步数上限截断时保留已完成的工具轨迹与记忆状态，便于审计与续跑。"""
+        head = "达到最大步数，仍未生成最终答案。"
+        if not self.trace:
+            return head
+        lines = [head, f"已完成 {len(self.trace)} 次工具调用："]
+        for item in self.trace[-5:]:
+            result = item["result"]
+            if isinstance(result, dict) and "error" in result:
+                desc = f"错误：{result['error']}"
+            elif isinstance(result, list):
+                desc = f"{len(result)} 条结果"
+            else:
+                desc = json.dumps(result, ensure_ascii=False)[:120]
+            args = json.dumps(item["arguments"], ensure_ascii=False)[:80]
+            lines.append(f"- {item['tool']}({args}) → {desc}")
+        if self.tools.memory:
+            lines.append("已写入短期记忆：" + json.dumps(self.tools.memory, ensure_ascii=False)[:200])
+        lines.append("可提高 max_steps 或拆分子任务后重试。")
+        return "\n".join(lines)
+
     def _remember_turn(self, question, answer):
         self.history.extend(
             [
@@ -332,7 +353,7 @@ class Agent:
                 "fallbacks": self.fallbacks,
             }
 
-        answer = "达到最大步数，仍未生成最终答案。"
+        answer = self._truncation_answer()
         self._remember_turn(question, answer)
         return {
             "answer": answer,
