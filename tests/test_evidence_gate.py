@@ -100,6 +100,14 @@ class TestGenerateRefusal(unittest.TestCase):
 class TestEndToEndRegression(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        # 这组回归锁的是 bigram + mock 下的历史数字；本地 .env 若填了真实密钥/API 模式，
+        # 必须在测试里显式关掉，否则会变成联网测试且基线数字漂移。
+        cls._env_patch = patch.multiple(
+            config, API_KEY="", EMBED_KEY="", EMBED_MODEL="",
+            LOCAL_EMBED_MODE="bigram", TOP_K=3,
+        )
+        cls._env_patch.start()
+        cls.addClassCleanup(cls._env_patch.stop)
         cls.store = VectorStore.load()
         cls.cases = json.loads(V3.read_text(encoding="utf-8"))
         cls.report = run(V3, store=cls.store)
