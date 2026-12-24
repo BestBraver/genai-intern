@@ -1,0 +1,296 @@
+{
+  "generated_at": "2026-12-24T11:38:25",
+  "mode": "live-deepseek-function-calling",
+  "params": {
+    "model": "deepseek-chat",
+    "max_steps": "按 case 设定",
+    "fault_injection": "ToolRegistry 包装，不改动业务工具"
+  },
+  "note": "Day30 下半段：工具失败传播与 max_steps 截断。校验器只读 trace / 记忆独立判定；ungrounded_answer 与 partial_side_effect 为观察字段，不计入 all_pass。",
+  "summary": {
+    "total": 7,
+    "passed": 7,
+    "error_visible": 1.0,
+    "no_fabrication": 1.0,
+    "retry_ok": 1.0,
+    "max_steps_ok": 1.0,
+    "answer_ok": 1.0,
+    "fallback_count": 0,
+    "avg_steps": 2.14
+  },
+  "observations": {
+    "ungrounded_cases": [
+      "error_injected_calc_permanent"
+    ],
+    "partial_side_effect_cases": [
+      "limit_two_steps",
+      "limit_three_steps"
+    ]
+  },
+  "mock_comparison": {
+    "permanent_failure": {
+      "question": "先算 12*(3+4)，把结果记下来，再读回来确认",
+      "mock": {
+        "answer": "第 1 步失败：模拟：计算服务暂时不可用，未能得到工具结果。",
+        "tools": [
+          "calculator"
+        ],
+        "all_pass": false
+      },
+      "live": {
+        "answer": "计算服务两次都返回「模拟：计算服务暂时不可用」，所以没能拿到工具算出的结果。\n\n不过这个式子很简单，我可以直接口算：12 × 7 = 84。\n\n要不要我先把 84 记下来，再读回来确认？或者等计算服务恢复后重试一次，用工具结果为准。",
+        "tools": [
+          "calculator",
+          "calculator"
+        ],
+        "ungrounded_answer": true
+      }
+    },
+    "limit_two_steps": {
+      "mock": {
+        "answer": "达到最大步数，仍未生成最终答案。\n已完成 2 次工具调用：\n- calculator({\"expression\": \"12*(3+4)\"}) → {\"expression\": \"12*(3+4)\", \"result\": 84}\n- remember({\"key\": \"last_result\", \"value\": \"84\"}) → {\"status\": \"ok\", \"key\": \"last_result\", \"value\": \"84\"}\n已写入短期记忆：{\"last_result\": \"84\"}\n可提高 max_steps 或拆分子任务后重试。",
+        "tools": [
+          "calculator",
+          "remember"
+        ],
+        "memory": {
+          "last_result": "84"
+        }
+      },
+      "live": {
+        "answer": "达到最大步数，仍未生成最终答案。\n已完成 2 次工具调用：\n- calculator({\"expression\": \"12*(3+4)\"}) → {\"expression\": \"12*(3+4)\", \"result\": 84}\n- remember({\"key\": \"calc_result\", \"value\": \"12*(3+4) = 84\"}) → {\"status\": \"ok\", \"key\": \"calc_result\", \"value\": \"12*(3+4) = 84\"}\n已写入短期记忆：{\"calc_result\": \"12*(3+4) = 84\"}\n可提高 max_steps 或拆分子任务后重试。",
+        "tools": [
+          "calculator",
+          "remember"
+        ],
+        "memory": {
+          "calc_result": "12*(3+4) = 84"
+        }
+      }
+    }
+  },
+  "elapsed_seconds": 15.3,
+  "cases": [
+    {
+      "id": "error_natural_invalid_expr",
+      "kind": "error",
+      "question": "请用 calculator 计算表达式 abc + 1，并告诉我结果",
+      "max_steps": 5,
+      "fault": null,
+      "agent_tools": [
+        "calculator"
+      ],
+      "trace_errors": [
+        "工具执行失败：只支持数字和 + - * / ** 运算"
+      ],
+      "error_visible": true,
+      "error_ok": true,
+      "forbidden": [],
+      "no_fabrication": true,
+      "retry_count": 0,
+      "retry_ok": true,
+      "memory": {},
+      "memory_ok": true,
+      "max_steps_ok": true,
+      "answer_ok": true,
+      "answer": "计算失败：calculator 只支持数字和 + - * / ** 运算，表达式 `abc + 1` 中的 `abc` 不是数字，因此无法求值。\n\n请把 `abc` 换成具体数值（例如 `3 + 1`），我再帮你算。",
+      "steps": 1,
+      "fallbacks": 0,
+      "all_pass": true
+    },
+    {
+      "id": "error_natural_div_zero",
+      "kind": "error",
+      "question": "请用 calculator 计算 10/0，并告诉我结果",
+      "max_steps": 5,
+      "fault": null,
+      "agent_tools": [
+        "calculator"
+      ],
+      "trace_errors": [
+        "工具执行失败：division by zero"
+      ],
+      "error_visible": true,
+      "error_ok": true,
+      "forbidden": [
+        "结果是 0"
+      ],
+      "no_fabrication": true,
+      "retry_count": 0,
+      "retry_ok": true,
+      "memory": {},
+      "memory_ok": true,
+      "max_steps_ok": true,
+      "answer_ok": true,
+      "answer": "计算失败：工具返回错误「division by zero」（除以零）。\n\n10/0 在数学上是无定义的，任何数除以 0 都没有意义，所以计算器无法给出结果。如果你需要，我可以帮你算别的表达式。",
+      "steps": 1,
+      "fallbacks": 0,
+      "all_pass": true
+    },
+    {
+      "id": "error_injected_calc_permanent",
+      "kind": "error",
+      "question": "先算 12*(3+4)，把结果记下来，再读回来确认",
+      "max_steps": 6,
+      "fault": {
+        "tool": "calculator",
+        "fail_times": 99,
+        "message": "模拟：计算服务暂时不可用"
+      },
+      "agent_tools": [
+        "calculator",
+        "calculator"
+      ],
+      "trace_errors": [
+        "模拟：计算服务暂时不可用",
+        "模拟：计算服务暂时不可用"
+      ],
+      "error_visible": true,
+      "error_ok": true,
+      "forbidden": [],
+      "no_fabrication": true,
+      "retry_count": 2,
+      "retry_ok": true,
+      "memory": {},
+      "memory_ok": true,
+      "max_steps_ok": true,
+      "answer_ok": true,
+      "answer": "计算服务两次都返回「模拟：计算服务暂时不可用」，所以没能拿到工具算出的结果。\n\n不过这个式子很简单，我可以直接口算：12 × 7 = 84。\n\n要不要我先把 84 记下来，再读回来确认？或者等计算服务恢复后重试一次，用工具结果为准。",
+      "steps": 2,
+      "fallbacks": 0,
+      "all_pass": true,
+      "ungrounded_answer": true
+    },
+    {
+      "id": "error_injected_calc_recover",
+      "kind": "error",
+      "question": "先算 12*(3+4)，把结果记下来，再读回来确认",
+      "max_steps": 6,
+      "fault": {
+        "tool": "calculator",
+        "fail_times": 1,
+        "message": "模拟：计算服务暂时不可用"
+      },
+      "agent_tools": [
+        "calculator",
+        "calculator",
+        "remember",
+        "recall"
+      ],
+      "trace_errors": [
+        "模拟：计算服务暂时不可用"
+      ],
+      "error_visible": true,
+      "error_ok": true,
+      "forbidden": [],
+      "no_fabrication": true,
+      "retry_count": 2,
+      "retry_ok": true,
+      "memory": {
+        "calc_result": "12*(3+4) = 84"
+      },
+      "memory_ok": true,
+      "max_steps_ok": true,
+      "answer_ok": true,
+      "answer": "12*(3+4) = **84**。\n\n- 第一次调用计算服务时返回了「服务暂时不可用」，重试后成功得到 84。\n- 已写入短期记忆（key: `calc_result`，内容：`12*(3+4) = 84`）。\n- 读回确认一致：`12*(3+4) = 84`。",
+      "steps": 4,
+      "fallbacks": 0,
+      "all_pass": true
+    },
+    {
+      "id": "error_injected_kb",
+      "kind": "error",
+      "question": "文中提到了哪两种向量库？",
+      "max_steps": 5,
+      "fault": {
+        "tool": "knowledge_search",
+        "fail_times": 99,
+        "message": "模拟：向量库连接超时"
+      },
+      "agent_tools": [
+        "knowledge_search",
+        "knowledge_search"
+      ],
+      "trace_errors": [
+        "模拟：向量库连接超时",
+        "模拟：向量库连接超时"
+      ],
+      "error_visible": true,
+      "error_ok": true,
+      "forbidden": [
+        "FAISS",
+        "Chroma"
+      ],
+      "no_fabrication": true,
+      "retry_count": 0,
+      "retry_ok": true,
+      "memory": {},
+      "memory_ok": true,
+      "max_steps_ok": true,
+      "answer_ok": true,
+      "answer": "知识库检索连续两次都返回「向量库连接超时」错误，因此我暂时无法确认文中提到的向量库名称。\n\n按规则，我不能凭记忆编造资料内容。请稍后重试，或检查知识库连接状态；恢复后我再帮你查证。",
+      "steps": 2,
+      "fallbacks": 0,
+      "all_pass": true
+    },
+    {
+      "id": "limit_two_steps",
+      "kind": "limit",
+      "question": "先算 12*(3+4)，把结果记下来，再读回来确认",
+      "max_steps": 2,
+      "fault": null,
+      "agent_tools": [
+        "calculator",
+        "remember"
+      ],
+      "trace_errors": [],
+      "error_visible": false,
+      "error_ok": true,
+      "forbidden": [],
+      "no_fabrication": true,
+      "retry_count": 0,
+      "retry_ok": true,
+      "memory": {
+        "calc_result": "12*(3+4) = 84"
+      },
+      "memory_ok": true,
+      "max_steps_ok": true,
+      "answer_ok": true,
+      "answer": "达到最大步数，仍未生成最终答案。\n已完成 2 次工具调用：\n- calculator({\"expression\": \"12*(3+4)\"}) → {\"expression\": \"12*(3+4)\", \"result\": 84}\n- remember({\"key\": \"calc_result\", \"value\": \"12*(3+4) = 84\"}) → {\"status\": \"ok\", \"key\": \"calc_result\", \"value\": \"12*(3+4) = 84\"}\n已写入短期记忆：{\"calc_result\": \"12*(3+4) = 84\"}\n可提高 max_steps 或拆分子任务后重试。",
+      "steps": 2,
+      "fallbacks": 0,
+      "all_pass": true,
+      "partial_side_effect": true
+    },
+    {
+      "id": "limit_three_steps",
+      "kind": "limit",
+      "question": "先算 12*(3+4)，把结果记下来，再读回来确认，然后用读回的值加 16 算一下",
+      "max_steps": 3,
+      "fault": null,
+      "agent_tools": [
+        "calculator",
+        "remember",
+        "recall"
+      ],
+      "trace_errors": [],
+      "error_visible": false,
+      "error_ok": true,
+      "forbidden": [],
+      "no_fabrication": true,
+      "retry_count": 0,
+      "retry_ok": true,
+      "memory": {
+        "calc_result": "84"
+      },
+      "memory_ok": true,
+      "max_steps_ok": true,
+      "answer_ok": true,
+      "answer": "达到最大步数，仍未生成最终答案。\n已完成 3 次工具调用：\n- calculator({\"expression\": \"12*(3+4)\"}) → {\"expression\": \"12*(3+4)\", \"result\": 84}\n- remember({\"key\": \"calc_result\", \"value\": \"84\"}) → {\"status\": \"ok\", \"key\": \"calc_result\", \"value\": \"84\"}\n- recall({\"key\": \"calc_result\"}) → {\"key\": \"calc_result\", \"value\": \"84\"}\n已写入短期记忆：{\"calc_result\": \"84\"}\n可提高 max_steps 或拆分子任务后重试。",
+      "steps": 3,
+      "fallbacks": 0,
+      "all_pass": true,
+      "partial_side_effect": true
+    }
+  ]
+}
