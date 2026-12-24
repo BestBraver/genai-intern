@@ -1,0 +1,41 @@
+{
+  "note": "W6 Day31：真实 LLM + SSE /agent/stream 流式评测用例。每个用例在干净 Agent 状态下分别跑同步 /agent 与流式 /agent/stream 并比对。",
+  "cases": [
+    {
+      "id": "calc_chain",
+      "question": "先算 12*(3+4)，把结果记下来，再读回来确认",
+      "max_steps": 6,
+      "expected_tools": ["calculator", "remember", "recall"],
+      "answer_expect": [["84"]]
+    },
+    {
+      "id": "kb_query",
+      "question": "文中提到了哪两种向量库？",
+      "max_steps": 5,
+      "expected_tools": ["knowledge_search"],
+      "answer_expect": [["FAISS"], ["Chroma"]]
+    },
+    {
+      "id": "oos_refusal",
+      "question": "这个项目的数据库连接串是什么？",
+      "max_steps": 5,
+      "expected_tools": ["knowledge_search"],
+      "expect_refusal": true,
+      "answer_expect": [["资料中没有", "没有相关信息", "无法"]]
+    },
+    {
+      "id": "greeting",
+      "question": "你好，请用一句话介绍自己",
+      "max_steps": 5,
+      "expected_tools": [],
+      "answer_expect": [["你好", "您好", "助手"]]
+    },
+    {
+      "id": "limit_two_steps",
+      "question": "先算 12*(3+4)，把结果记下来，再读回来确认",
+      "max_steps": 2,
+      "expected_tools": ["calculator", "remember"],
+      "answer_expect": [["达到最大步数"]]
+    }
+  ]
+}
