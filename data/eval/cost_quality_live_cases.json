@@ -1,0 +1,289 @@
+{
+  "cases": [
+    {
+      "id": "kb_rag",
+      "kind": "知识库问答",
+      "need_search": true,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "question": "RAG 是什么",
+      "answer_type": "fact",
+      "answer_keywords": [
+        "检索增强生成",
+        "Retrieval-Augmented Generation"
+      ],
+      "group": "kb_simple"
+    },
+    {
+      "id": "kb_overlap",
+      "kind": "知识库问答",
+      "need_search": true,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "question": "overlap 和重叠有什么区别",
+      "answer_type": "fact",
+      "answer_keywords": [
+        "同义",
+        "字符级",
+        "切分"
+      ],
+      "group": "kb_simple"
+    },
+    {
+      "id": "kb_store",
+      "kind": "知识库问答",
+      "need_search": true,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "question": "知识库里讲了哪些向量模型",
+      "answer_type": "fact",
+      "answer_keywords": [
+        "text-embedding-3-small",
+        "BGE",
+        "M3E",
+        "哈希"
+      ],
+      "group": "kb_simple"
+    },
+    {
+      "id": "smalltalk",
+      "kind": "寒暄",
+      "need_search": false,
+      "expected_tools": [],
+      "question": "你好",
+      "answer_type": "free",
+      "group": "chitchat"
+    },
+    {
+      "id": "calculator",
+      "kind": "工具调用-计算",
+      "need_search": false,
+      "expected_tools": [
+        "calculator"
+      ],
+      "question": "计算 12*(3+4)",
+      "answer_type": "fact",
+      "answer_keywords": [
+        "84"
+      ],
+      "group": "tool_only"
+    },
+    {
+      "id": "current_time",
+      "kind": "工具调用-时间",
+      "need_search": false,
+      "expected_tools": [
+        "current_time"
+      ],
+      "question": "现在几点",
+      "answer_type": "fact",
+      "answer_keywords": [
+        "2026-",
+        ":"
+      ],
+      "group": "tool_only"
+    },
+    {
+      "id": "thanks",
+      "kind": "寒暄",
+      "need_search": false,
+      "expected_tools": [],
+      "question": "谢谢你的帮助",
+      "answer_type": "free",
+      "group": "chitchat"
+    },
+    {
+      "id": "opinion_rag",
+      "kind": "误调用陷阱-观点题",
+      "need_search": false,
+      "expected_tools": [],
+      "question": "RAG 的全称是 Retrieval-Augmented Generation，你觉得这个名字取得好吗？",
+      "answer_type": "free",
+      "group": "kb_reasoning"
+    },
+    {
+      "id": "kb_function_calling",
+      "kind": "知识库问答-无关键词",
+      "need_search": true,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "question": "function calling 是什么",
+      "answer_type": "fact",
+      "answer_keywords": [
+        "结构化",
+        "JSON",
+        "工具"
+      ],
+      "group": "kb_simple"
+    },
+    {
+      "id": "kb_embedding",
+      "kind": "知识库问答-无关键词",
+      "need_search": true,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "question": "向量维度应该选多少",
+      "answer_type": "fact",
+      "answer_keywords": [
+        "768",
+        "1536"
+      ],
+      "group": "kb_simple"
+    },
+    {
+      "id": "kb_cosine",
+      "kind": "知识库问答-推理",
+      "need_search": true,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "question": "余弦相似度为什么不受文本长短影响",
+      "answer_type": "fact",
+      "answer_keywords": [
+        "方向",
+        "长度",
+        "模长"
+      ],
+      "group": "kb_reasoning"
+    },
+    {
+      "id": "kb_faiss",
+      "kind": "知识库问答-细节",
+      "need_search": true,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "question": "文档里提到了哪两个向量库",
+      "answer_type": "fact",
+      "answer_keywords": [
+        "FAISS",
+        "Chroma"
+      ],
+      "group": "kb_simple"
+    },
+    {
+      "id": "kb_fc_steps",
+      "kind": "知识库问答-细节",
+      "need_search": true,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "question": "多轮工具调用流程分哪五步",
+      "answer_type": "fact",
+      "answer_keywords": [
+        "schema",
+        "tool_call",
+        "回传"
+      ],
+      "group": "kb_simple"
+    },
+    {
+      "id": "oos_db",
+      "kind": "知识库外-拒答",
+      "need_search": true,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "question": "这个项目的数据库连接串是什么",
+      "answer_type": "refusal",
+      "group": "negative"
+    },
+    {
+      "id": "oos_price",
+      "kind": "知识库外-拒答",
+      "need_search": true,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "question": "text-embedding-3-small 每个 token 具体收费多少",
+      "answer_type": "refusal",
+      "group": "negative"
+    },
+    {
+      "id": "oos_update",
+      "kind": "知识库外-拒答",
+      "need_search": true,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "question": "这个知识库每天自动更新几次",
+      "answer_type": "refusal",
+      "group": "negative"
+    },
+    {
+      "id": "calc_pow",
+      "kind": "工具调用-计算",
+      "need_search": false,
+      "expected_tools": [
+        "calculator"
+      ],
+      "question": "帮我算一下 2 的 10 次方",
+      "answer_type": "fact",
+      "answer_keywords": [
+        "1024"
+      ],
+      "group": "tool_only"
+    },
+    {
+      "id": "opinion_emb",
+      "kind": "误调用陷阱-观点题",
+      "need_search": false,
+      "expected_tools": [],
+      "question": "抛开文档不谈，你觉得做中文语义检索时 768 维是不是一定比 1536 维更好？说说理由",
+      "answer_type": "free",
+      "group": "kb_reasoning"
+    },
+    {
+      "id": "multi_step",
+      "kind": "多步工具链",
+      "need_search": false,
+      "expected_tools": [
+        "calculator",
+        "remember"
+      ],
+      "question": "计算 6*7，然后把结果记住，key 叫 prod",
+      "answer_type": "fact",
+      "answer_keywords": [
+        "42"
+      ],
+      "group": "tool_only"
+    },
+    {
+      "id": "chain_free_key",
+      "kind": "自由契约-算记读",
+      "question": "先算 12*(3+4)，把结果记下来，再读回来确认",
+      "answer_type": "fact",
+      "answer_keywords": [
+        "84"
+      ],
+      "need_search": false,
+      "expected_tools": [
+        "calculator",
+        "remember",
+        "read_memory"
+      ],
+      "group": "tool_only"
+    },
+    {
+      "id": "chain_generalize",
+      "kind": "泛化表达式-算记读",
+      "question": "先算 6*7，把结果记下来，再读回来确认",
+      "answer_type": "fact",
+      "answer_keywords": [
+        "42"
+      ],
+      "need_search": false,
+      "expected_tools": [
+        "calculator",
+        "remember",
+        "read_memory"
+      ],
+      "group": "tool_only"
+    }
+  ]
+}
