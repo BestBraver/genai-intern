@@ -37,7 +37,7 @@ def evidence_gate(question, contexts, threshold=None):
 
 
 def build_index(folder=None, save_path=None):
-    """构建索引并落盘。save_path 可指定保存位置，测试用它写临时文件避免污染真实索引。"""
+    """构建索引并落盘。默认写到当前模式对应的索引；save_path 可覆盖（测试写临时文件）。"""
     docs = load_documents(folder)
     chunks = chunk_documents(docs)
     vectors = embeddings.embed_texts([c["text"] for c in chunks])
@@ -48,12 +48,13 @@ def build_index(folder=None, save_path=None):
     store = VectorStore()
     store.add(items)
     store.build()
-    store.save(save_path)
+    target = save_path or config.active_index_path()
+    store.save(target)
     return store, len(chunks)
 
 
 def ask(question, store=None, top_k=None):
-    store = store or VectorStore.load()
+    store = store or VectorStore.load(config.active_index_path())
     hits = store.search(embeddings.embed_query(question), top_k)
     contexts = [
         {"text": item["text"], "meta": item["meta"], "score": score}
