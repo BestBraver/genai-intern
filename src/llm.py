@@ -1,3 +1,4 @@
+import itertools
 import json
 import urllib.error
 import urllib.request
@@ -52,6 +53,98 @@ def chat(messages, tools=None, temperature=0):
                 return _post_chat(payload)
             raise
     return _post_chat(payload)
+
+
+def _iter_stream_deltas(payload):
+    """逐行读取 OpenAI 兼容 SSE 流，yield 每个 choice 的 delta 字典。"""
+    req = urllib.request.Request(
+        config.API_BASE + "/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Authorization": "Bearer " + config.API_KEY},
+        method="POST",
+    )
+    try:
+        resp = urllib.request.urlopen(req, timeout=120)
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", errors="replace")[:500]
+        raise RuntimeError(f"模型 API 返回 HTTP {e.code}: {body}") from e
+    except urllib.error.URLError as e:
+        raise RuntimeError(f"连不上模型 API（{config.API_BASE}）：{e.reason}") from e
+
+    with resp:
+        for raw in resp:
+            line = raw.decode("utf-8").strip()
+            if not line.startswith("data: "):
+                continue
+            data = line[6:].strip()
+            if data == "[DONE]":
+                break
+            chunk = json.loads(data)
+            if chunk.get("error"):
+                raise RuntimeError(f"模型 API 流式错误：{chunk['error']}")
+            choices = chunk.get("choices") or []
+            if choices:
+                yield choices[0].get("delta") or {}
+
+
+def _accumulate_stream(deltas):
+    """把流式 delta 合并成 ('delta', 文本) 与 ('tool_calls', 完整列表)。
+
+    OpenAI 兼容协议下，tool_calls 以 index 分片返回：首片带 id 与 function.name，
+    后续片只带 function.arguments 片段，必须按 index 拼接后才能交给工具执行。
+    """
+    calls = {}
+    for delta in deltas:
+        text = delta.get("content")
+        if text:
+            yield ("delta", text)
+        for tc in delta.get("tool_calls") or []:
+            idx = tc.get("index", 0)
+            entry = calls.setdefault(
+                idx,
+                {"id": "", "type": "function", "function": {"name": "", "arguments": ""}},
+            )
+            if tc.get("id"):
+                entry["id"] = tc["id"]
+            fn = tc.get("function") or {}
+            if fn.get("name"):
+                entry["function"]["name"] += fn["name"]
+            if fn.get("arguments"):
+                entry["function"]["arguments"] += fn["arguments"]
+    if calls:
+        yield ("tool_calls", [calls[k] for k in sorted(calls)])
+
+
+def chat_stream(messages, tools=None, temperature=0):
+    """真实流式 chat：yield ('delta', 文本片段) 与 ('tool_calls', 完整工具调用列表)。"""
+    if not config.API_KEY:
+        yield ("delta", "[mock 回答] 未配置 API_KEY。")
+        return
+
+    payload = {
+        "model": config.MODEL,
+        "messages": messages,
+        "temperature": temperature,
+        "stream": True,
+    }
+    if tools:
+        payload["tools"] = tools
+        payload["tool_choice"] = "auto"
+
+    # 首包之前捕获不支持 tools 的错误并降级；首包之后不再重试，避免重复输出。
+    stream = iter(_iter_stream_deltas(payload))
+    try:
+        first = next(stream)
+    except RuntimeError as exc:
+        text = str(exc).lower()
+        if tools and ("http 400" in text or "http 404" in text or "tool" in text):
+            payload.pop("tools", None)
+            payload.pop("tool_choice", None)
+            stream = iter(_iter_stream_deltas(payload))
+            first = next(stream)
+        else:
+            raise
+    yield from _accumulate_stream(itertools.chain([first], stream))
 
 
 REFUSAL_ANSWER = "资料中没有相关信息。"
