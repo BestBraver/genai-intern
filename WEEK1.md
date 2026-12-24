@@ -476,7 +476,7 @@
 - [x] Day 29｜修复知识检索工具索引错配 + 证据门；真实 LLM function calling 决策评测与知识库范围对照实验
 - [x] Day 30｜真实 LLM 多步工具链评测（「算→记→读」数据依赖链 4/4 + 失败传播与 max_steps 截断 7/7）
 - [x] Day 31｜把 SSE 流式接口 `/agent/stream` 接入真实模型，验证逐 token 输出与工具调用轨迹（5/5 通过）
-- [ ] Day 32｜Agent 与固定工作流 RAG 的真实链路成本/质量对照（延迟、调用次数、拒答率）
+- [x] Day 32｜Agent 与固定工作流 RAG 的真实链路成本/质量对照（21 题：hit 0.524→1.000，chat 0.76→2.05 次/题，延迟 1.08→2.00s）
 - [ ] Day 33｜W6 周报 + GitHub 同步
 - [ ] Day 34–36｜CV 论文自主慢读 / 补做；准备 W7 主线
 
@@ -703,3 +703,28 @@ K=4 是收益饱和点（K=5 无新增）。mock 下 rejection 略降，是因�
 - **两个工程中发现的坑**：① `max_steps` 截断时原本 `done.answer` 有截断摘要却不走 `delta`，前端只渲染 delta 会空白——现改为截断摘要也走 `_emit_answer()` 推送；② 真实模型在 temperature=0 下同步与两次流式仍有措辞差异与工具次数波动（本轮逐字一致率 0.6、轨迹一致率 1.0），因此评测把「delta 拼接 == done.answer」「流式事件与 done.trace 配对」设为硬约束，把「同步/流式逐字一致」降级为观察指标，避免把模型非确定性误判为流式协议 bug。
 - **测试**：新增 `tests/test_stream_live.py`（7 个离线单测，覆盖 tool_calls 分片合并、mock 事件序列、原生流式事件配对、run/run_stream 终态一致、截断摘要推送、chunk_answer 兼容别名），全量 **95/95 通过**。
 - **面试话术**：真流式与伪流式的区别不在「有没有 SSE」，而在**首字延迟是否独立于全链路耗时**：伪流式要等 Agent 跑完才切块，首字延迟 ≈ 总耗时；真流式在工具调用阶段就能实时推送 `tool_call`/`tool_result`，生成阶段逐 token 推送 `delta`。流式协议的关键是两条一致性：客户端拼接的 delta 必须逐字等于 `done.answer`，流中工具事件必须与 `done.trace` 一一配对；另外流式 tool_calls 是按 `index` 分片返回 JSON 参数片段的，必须累积完整后再解析执行，不能拿到第一片就调用工具。
+
+## Day 32 记录（2026-12-24）｜Agent 与固定工作流 RAG 的真实链路成本/质量对照
+
+- **目标**：前五天分别把 RAG 和 Agent 做到 1.000，但还没回答「什么场景值得付 Agent 的成本」。今天在同一题集、同一模型、同一索引与证据门下做 A/B，量化质量、拒答率、延迟、API 调用次数与 token。
+- **实现**：
+  - `src/observability.py`：默认关闭的观测钩子 `observe()` / `set_listener()`，在 `llm._post_chat`、`llm._iter_stream_deltas`、`embeddings._api_embedding` 三处埋点，采集请求类型、耗时与 usage；listener 异常被吞掉，不影响业务链路。
+  - `data/eval/cost_quality_live_cases.json`：21 题，分 5 组——`kb_simple` 7、`kb_reasoning` 3、`negative` 3、`tool_only` 6、`chitchat` 2；复用 Day29 决策集与 Day30 多步链，保证与历史评测同源。
+  - `scripts/evaluate_cost_quality_live.py`：固定 RAG 走 `rag.ask()`（恒定 1 次检索 + ≤1 次生成，证据门清空即短路拒答），Agent 走 `Agent.run()`（每题新建实例，避免记忆污染）；输出 `cost_quality_live_report.json`，并含失分题 LLM 判官复核与分流收益分析。
+- **主口径结果**（TOP_K=4、DeepSeek + 智谱 embedding-3、gate=0.10）：
+
+  | 指标 | 固定 RAG | Agent | 变化 |
+  | --- | --- | --- | --- |
+  | answer_hit | 0.524 | 1.000 | +0.476 |
+  | 负样本拒答率 | 1.000 | 1.000 | 持平 |
+  | 非负样本误拒答率 | 0.556 | 0.000 | -0.556 |
+  | 平均延迟 | 1.08s | 2.00s | 1.85x |
+  | 平均 chat 调用 | 0.76 | 2.05 | 2.69x |
+  | 平均 chat token | 403 prompt + 56 completion | 3277 prompt + 156 completion | 8.14x / 2.80x |
+
+  逐题对照 `agent_only=10`、`fixed_only=0`、`both_hit=11`。chat 与 embed token 分列统计（单价不同，不混加），usage 在两条链路均 21/21 完整覆盖。
+- **分层结论**：`kb_simple` 固定 RAG 已 0.86（语义复核 1.00），Agent 多花 1 次决策调用换到 1.00；`negative` 两者都 1.000，但固定 RAG 平均 0.67 次 chat、0.85s，Agent 需 2.00 次 chat、2.31s；`chitchat` 与 `tool_only` 是固定 RAG 的结构性盲区——强制检索 + 证据门把「你好」「计算 12*(3+4)」「现在几点」直接短路成「资料中没有相关信息」，且没有 calculator/remember 工具，6 道工具题 0/6。
+- **两处口径反思**：① 固定 RAG 在 `kb_overlap`、`opinion_emb` 上开头写「资料中没有直接解释…但…」随后实质答对，确定性拒答标记把它们误判为失分；LLM 判官复核改判 2 题，修正后固定 RAG `hit=0.619`（主口径不改，保证与 Day26/29 历史可比）。② 判官 prompt 必须带题型上下文，否则会把「现在几点」这类工具题误当成知识库外拒答题——加上 `tool_only` 规则后误改判消失。
+- **成本归因与路由**：Agent 的 prompt token 放大 8.14x 而 completion 仅 2.80x，说明主要成本是每轮把完整工具 schema + 历史上下文重发给模型，不是回答变长。示例路由把 6 道工具题交给 Agent、其余走固定 RAG：chat 调用 43→29（-32.6%）、`hit=0.810`、延迟 1.29s；报告同时给出 oracle 上界并注明关键词规则需线上校准。
+- **测试**：新增 `tests/test_cost_quality.py`（14 个离线单测），全量 **109/109 通过**。
+- **面试话术**：「Agent 不是 RAG 的替代品，而是一次成本换能力的架构选择。」固定工作流胜在可预测：一次检索、一次生成、延迟稳定，适合知识库问答与负样本拒答；Agent 的价值在**两件固定流程做不到的事**——决定是否跳过检索（寒暄/观点题）和跨工具维护状态（算→记→读）。实测代价是 chat 调用 2.69x、延迟 1.85x、prompt token 8.14x；因此在生产里更合理的做法是意图路由 + 上下文裁剪，把 Agent 预算留给真正需要决策和工具的流量，而不是全量替换。
