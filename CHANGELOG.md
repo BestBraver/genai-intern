@@ -3,6 +3,26 @@
 按逐日迭代记录项目变更，格式参考 [Keep a Changelog](https://keepachangelog.com/)。
 学习过程记录见 `WEEK1.md`，项目总览见 `README.md`。
 
+## [Day 29] - 2026-12-24 — 真实 LLM 驱动 Agent 决策
+
+### Added
+- `config.py`：`API_INDEX_PATH` 与 `active_index_path()` 按 `LOCAL_EMBED_MODE` 选索引；`AGENT_KB_SCOPE` 注入知识库覆盖范围。
+- `scripts/evaluate_agent_live.py`、`data/eval/agent_live_cases.json`：19 题真实 LLM Agent 决策评测（前 10 题与离线基线同题），输出检索决策、工具精确匹配、答案命中、FP/FN、mock 回退数与平均步数，支持 `--no-scope` 复现 A 组。
+- `data/eval/agent_live_report.json`（B 组正式报告）、`agent_live_noscope_report.json` / `agent_live_noscope_judge.json`（A 组与判官复核）。
+- `tests/test_agent_live_prep.py`：6 个离线回归测试，覆盖按模式选索引、工具层证据门、kb_scope 开关、fallback 计数。
+
+### Changed
+- `src/tools.py`：`knowledge_search()` 读 `config.active_index_path()` 并复用 `evidence_gate()`，无证据返回空列表。
+- `src/rag.py`：`build_index()` 默认写当前模式对应索引；`ask()` 默认读当前模式对应索引。
+- `scripts/build_index.py`：打印实际模式与索引路径。
+- `src/agent.py`：system prompt 优先原生 function calling 并明确检索/拒答边界；新增 `kb_scope` 与 `fallbacks` / `steps` 返回字段。
+- `README.md`、`WEEK1.md`：补 W6 清单、Day 29 A/B 对照表与面试话术。
+
+### Notes
+- 修复静默错配：api 模式下 2048 维 query 曾搜 256 维 bigram 索引，仅产生 `RuntimeWarning` 不报错。
+- 19 题 A/B 对照：无范围说明 0.947/0.947/1.000（FP=0、FN=1）；注入知识库范围后 1.000/1.000/1.000（FP=0、FN=0、mock 回退 0、平均 0.89 步、约 41 秒）。
+- 离线关键词规则与真实 LLM 的误差结构互换：规则 FP=1/FN=0，真实 LLM 无范围时 FP=0/FN=1；全量测试 78/78 通过。
+
 ## [Day 26] - 2026-12-15 — 真实 LLM 评测（DeepSeek + 智谱 embedding-3）
 
 ### Added
