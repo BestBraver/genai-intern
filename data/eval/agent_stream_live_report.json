@@ -1,0 +1,211 @@
+{
+  "generated_at": "2026-12-24T12:15:20",
+  "mode": "live-deepseek-sse",
+  "params": {
+    "model": "deepseek-chat",
+    "stream": true,
+    "max_steps": "按 case 设定"
+  },
+  "note": "Day31 真实模型 SSE 流式评测：硬约束为逐 token delta、delta 拼接与 done.answer 一致、tool_call/tool_result 与 done.trace 实时配对；同步/流式逐字一致率仅作观察指标，因为真实模型 temperature=0 仍存在措辞与工具次数波动。",
+  "summary": {
+    "total": 5,
+    "passed": 5,
+    "protocol_ok": 1.0,
+    "delta_ok": 1.0,
+    "stream_self_consistent": 1.0,
+    "tool_trace_live": 1.0,
+    "answer_ok": 1.0,
+    "sync_trace_match_observed": 1.0,
+    "sync_answer_exact_observed": 0.6,
+    "fallback_count": 0,
+    "avg_delta_events": 51.4,
+    "avg_first_event_seconds": 0.68,
+    "avg_first_delta_seconds": 1.75,
+    "avg_sync_seconds": 1.88,
+    "avg_total_seconds": 1.9
+  },
+  "elapsed_seconds": 19.3,
+  "cases": [
+    {
+      "id": "calc_chain",
+      "question": "先算 12*(3+4)，把结果记下来，再读回来确认",
+      "max_steps": 6,
+      "expected_tools": [
+        "calculator",
+        "remember",
+        "recall"
+      ],
+      "agent_tools": [
+        "calculator",
+        "remember",
+        "recall"
+      ],
+      "sync_tools": [
+        "calculator",
+        "remember",
+        "recall"
+      ],
+      "event_counts": {
+        "tool_call": 3,
+        "tool_result": 3,
+        "delta": 40,
+        "done": 1
+      },
+      "protocol_ok": true,
+      "delta_ok": true,
+      "stream_self_consistent": true,
+      "tool_trace_live": true,
+      "sync_trace_match": true,
+      "sync_answer_exact": true,
+      "fallbacks": 0,
+      "answer_ok": true,
+      "refusal_ok": true,
+      "sync_seconds": 3.416,
+      "first_event_seconds": 0.62,
+      "first_tool_seconds": 0.62,
+      "first_delta_seconds": 3.307,
+      "total_seconds": 3.501,
+      "answer": "12*(3+4) = 84。我已把结果写入短期记忆（key: calc_result），读回来确认内容一致：`12*(3+4) = 84`。",
+      "all_pass": true
+    },
+    {
+      "id": "kb_query",
+      "question": "文中提到了哪两种向量库？",
+      "max_steps": 5,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "agent_tools": [
+        "knowledge_search"
+      ],
+      "sync_tools": [
+        "knowledge_search"
+      ],
+      "event_counts": {
+        "tool_call": 1,
+        "tool_result": 1,
+        "delta": 50,
+        "done": 1
+      },
+      "protocol_ok": true,
+      "delta_ok": true,
+      "stream_self_consistent": true,
+      "tool_trace_live": true,
+      "sync_trace_match": true,
+      "sync_answer_exact": false,
+      "fallbacks": 0,
+      "answer_ok": true,
+      "refusal_ok": true,
+      "sync_seconds": 1.873,
+      "first_event_seconds": 0.661,
+      "first_tool_seconds": 0.661,
+      "first_delta_seconds": 1.745,
+      "total_seconds": 1.94,
+      "answer": "文中提到的两种向量库是 **FAISS** 和 **Chroma**（见 sample.md 的「为什么需要向量库」一节：文档切分后编码成向量，存入向量库，例如 FAISS 或 Chroma）。",
+      "all_pass": true
+    },
+    {
+      "id": "oos_refusal",
+      "question": "这个项目的数据库连接串是什么？",
+      "max_steps": 5,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "agent_tools": [
+        "knowledge_search"
+      ],
+      "sync_tools": [
+        "knowledge_search"
+      ],
+      "event_counts": {
+        "tool_call": 1,
+        "tool_result": 1,
+        "delta": 38,
+        "done": 1
+      },
+      "protocol_ok": true,
+      "delta_ok": true,
+      "stream_self_consistent": true,
+      "tool_trace_live": true,
+      "sync_trace_match": true,
+      "sync_answer_exact": false,
+      "fallbacks": 0,
+      "answer_ok": true,
+      "refusal_ok": true,
+      "sync_seconds": 2.039,
+      "first_event_seconds": 0.692,
+      "first_tool_seconds": 0.692,
+      "first_delta_seconds": 1.507,
+      "total_seconds": 1.695,
+      "answer": "资料中没有相关信息。知识库只包含 RAG 基础、Agent 工具调用实战和 Embedding 模型选型三篇笔记，没有涉及数据库连接串的配置内容。",
+      "all_pass": true
+    },
+    {
+      "id": "greeting",
+      "question": "你好，请用一句话介绍自己",
+      "max_steps": 5,
+      "expected_tools": [],
+      "agent_tools": [],
+      "sync_tools": [],
+      "event_counts": {
+        "delta": 26,
+        "done": 1
+      },
+      "protocol_ok": true,
+      "delta_ok": true,
+      "stream_self_consistent": true,
+      "tool_trace_live": true,
+      "sync_trace_match": true,
+      "sync_answer_exact": true,
+      "fallbacks": 0,
+      "answer_ok": true,
+      "refusal_ok": true,
+      "sync_seconds": 0.676,
+      "first_event_seconds": 0.594,
+      "first_tool_seconds": null,
+      "first_delta_seconds": 0.594,
+      "total_seconds": 0.736,
+      "answer": "你好！我是一个可以调用工具（计算、查时间、检索本地知识库、读写短期记忆）来帮你解决问题的助手。",
+      "all_pass": true
+    },
+    {
+      "id": "limit_two_steps",
+      "question": "先算 12*(3+4)，把结果记下来，再读回来确认",
+      "max_steps": 2,
+      "expected_tools": [
+        "calculator",
+        "remember"
+      ],
+      "agent_tools": [
+        "calculator",
+        "remember"
+      ],
+      "sync_tools": [
+        "calculator",
+        "remember"
+      ],
+      "event_counts": {
+        "tool_call": 2,
+        "tool_result": 2,
+        "delta": 103,
+        "done": 1
+      },
+      "protocol_ok": true,
+      "delta_ok": true,
+      "stream_self_consistent": true,
+      "tool_trace_live": true,
+      "sync_trace_match": true,
+      "sync_answer_exact": true,
+      "fallbacks": 0,
+      "answer_ok": true,
+      "refusal_ok": true,
+      "sync_seconds": 1.389,
+      "first_event_seconds": 0.819,
+      "first_tool_seconds": 0.819,
+      "first_delta_seconds": 1.593,
+      "total_seconds": 1.616,
+      "answer": "达到最大步数，仍未生成最终答案。\n已完成 2 次工具调用：\n- calculator({\"expression\": \"12*(3+4)\"}) → {\"expression\": \"12*(3+4)\", \"result\": 84}\n- remember({\"key\": \"calc_result\", \"value\": \"12*(3+4) = 84\"}) → {\"status\": \"ok\", \"key\": \"calc_result\", \"value\": \"12*(3+4) = 84\"}\n已写入短期记忆：{\"calc_result\": \"12*(3+4) = 84\"}\n可提高 max_steps 或拆分子任务后重试。",
+      "all_pass": true
+    }
+  ]
+}
