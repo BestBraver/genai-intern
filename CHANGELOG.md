@@ -3,6 +3,33 @@
 按逐日迭代记录项目变更，格式参考 [Keep a Changelog](https://keepachangelog.com/)。
 学习过程记录见 `WEEK1.md`，项目总览见 `README.md`。
 
+## [Day 30] - 2026-12-24 — 工具失败传播与 max_steps 截断（下半段）
+
+### Added
+- `scripts/evaluate_failure_live.py`、`data/eval/agent_failure_live_cases.json`：7 个真实 LLM 用例，覆盖自然报错、ToolRegistry 故障注入（永久/瞬时、calculator/knowledge_search）、`max_steps` 截断，含同构离线 mock 对照。
+- `data/eval/agent_failure_live_report.json`：7/7 通过、0 次 mock 回退、平均 2.14 步；`ungrounded_answer` 与 `partial_side_effect` 单独记录为观察字段。
+- `tests/test_failure_live.py`：5 个离线回归测试（故障次数语义、不补算、截断轨迹保留、防编造检出、记忆精确匹配）。
+
+### Changed
+- `src/agent.py`：新增 `Agent._truncation_answer()`，`max_steps` 截断时附带最近 5 次工具轨迹、错误与当前记忆状态，保留原有「达到最大步数」提示前缀。
+
+### Notes
+- 错误可见 ≠ 不越权补位：知识库工具失败时真实模型拒答且不编造 FAISS/Chroma；计算工具永久失败时虽报工具不可用，仍用内建算术口算 84。若业务要求可溯源，需按工具类型分别约束并回归。
+- 仅首次失败时模型自动重试 calculator 并接回「算→记→读」依赖链。
+- 全量测试 88/88 通过。
+
+## [Day 30] - 2026-12-24 — 真实 LLM「算→记→读」数据依赖链（上半段）
+
+### Added
+- `scripts/evaluate_multistep_live.py`、`data/eval/agent_multistep_live_cases.json`：4 条真实 LLM 多步链评测（自由 key / 严格契约 / 泛化表达式 / 四级依赖），从 trace 独立校验 `equals` / `contains` / `result_equals` 三类依赖。
+- `data/eval/agent_multistep_live_report.json`：4/4 通过、0 次 mock 回退、平均 3.25 步，含 mock 与真实模型的写入参数对照。
+- `tests/test_multistep_live.py`：5 个离线回归测试，覆盖依赖校验、断链检测、字段缺失安全处理、严格契约与同义组。
+
+### Notes
+- 真实模型会语义化工具参数：裸提示下自选 key `calc_result`、value `'12*(3+4) = 84'`；明确 key/value 格式后严格契约 100% 遵守。评测据此区分严格契约与自由契约。
+- `chain_four_hop` 第 4 步 `calculator` 参数 `84+16` 的 `84` 来自第 3 步 `recall` 返回值，四级依赖成立。
+- 答案关键词支持同义组，修正「回读」vs「读回」造成的字符串假阴性。全量测试 83/83 通过。
+
 ## [Day 29] - 2026-12-24 — 真实 LLM 驱动 Agent 决策
 
 ### Added
