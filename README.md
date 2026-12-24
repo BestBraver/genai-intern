@@ -365,6 +365,30 @@ python scripts/evaluate_multistep.py
 
 结果写入 `data/eval/multistep_decision.json`，当前 3/3 场景全部 OK：工具顺序、数据依赖、短期记忆、错误可见性、步数上限、答案关键词各适用项准确率均为 1.0。全量单元测试 36/36 通过。
 
+### 真实 LLM 驱动 Agent 决策（W6 Day 29）
+
+```bash
+python scripts/evaluate_agent_live.py                 # 默认配置（含知识库范围说明）
+python scripts/evaluate_agent_live.py --no-scope      # 复现无范围说明的 A 组基线
+```
+
+DeepSeek `deepseek-chat` 原生 function calling + 智谱 `embedding-3`，`TOP_K=4`。评测集 `data/eval/agent_live_cases.json` 19 题，前 10 题与 `agent_cases.json` 同题可直接对照离线基线。
+
+| 组别 | n | 检索决策 | 工具精确匹配 | 答案命中 | 误检索 FP | 漏检索 FN | mock 回退 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 离线关键词 mock（历史基线，同 10 题） | 10 | 0.900 | 0.900 | 0.900 | 1 | 0 | 0 |
+| A 真实 LLM，无范围说明 | 19 | 0.947 | 0.947 | 1.000 | 0 | 1 | 0 |
+| **B 真实 LLM + 知识库范围（默认）** | **19** | **1.000** | **1.000** | **1.000** | **0** | **0** | **0** |
+
+工程要点：
+
+- **索引模式一致性覆盖所有入口**：`config.active_index_path()` 按 `LOCAL_EMBED_MODE` 选 `index_api.json` / `index.json`，`build_index()`、`ask()`、`knowledge_search()` 共用；否则 api 模式会用 2048 维 query 静默搜 256 维 bigram 索引（仅一条 `RuntimeWarning`，不报错）。
+- **证据门下沉到工具层**：`knowledge_search()` 复用 `evidence_gate()`，无证据返回空列表，让真实模型拒答；固定 RAG 与 Agent 两条链路共用同一拒答判据。
+- **误差结构互换**：规则关键词在观点题误检索（FP=1），真实 LLM 修掉 FP 却会凭自身知识答对而漏检索（FN=1）；注入 `config.AGENT_KB_SCOPE` 说明知识库覆盖范围后 FN 清零，且不把观点题重新推回 FP。
+- **`fallbacks` 计数**：LLM API 失败回退 mock 时计数，评测可识别「假成功」；Day 29 正式报告 0 次回退、平均 0.89 步、约 41 秒。
+
+报告：`data/eval/agent_live_report.json`（B 组）、`agent_live_noscope_report.json` 与 `agent_live_noscope_judge.json`（A 组及判官复核）。离线回归 `tests/test_agent_live_prep.py` 固定 mock 环境，全量 78/78 通过。
+
 ## 容器化（W4 Day 20）
 
 ```bash
@@ -431,9 +455,10 @@ curl.exe -N -X POST http://127.0.0.1:8000/agent/stream -H "Content-Type: applica
 - [x] 索引模式一致性校验（W5 Day 24 补丁）
 - [x] 负样本拒答证据门：rejection 0 → 0.556，零误杀（W5 Day 25）
 - [x] 真实 LLM 评测：DeepSeek + 智谱 embedding-3 全链路 recall/hit/rejection 均 1.000（W6 Day 26）
+- [x] 真实 LLM 驱动 Agent 决策：19 题检索/工具/答案全 1.000、0 次 mock 回退（W6 Day 29）
 - [ ] 论文卡片（W9）
 - [ ] 完整仓库 + 简历 + 投递（W12）
 
 ## 下一步
 
-按 `WEEK1.md` 逐天推进。W5 主线是 RAG 评测深耕：Day 23 评测集扩容至 56 题 + 分层指标，Day 24 用 bigram 零依赖方案把同义改写 recall 从 0.2 提到 0.8 并加索引模式一致性校验，Day 25 用内容词覆盖率证据门把负样本 rejection 从 0 提到 0.556（零误杀）。W6 Day 26 已完成真实 LLM 评测：DeepSeek + 智谱 embedding-3 全链路拿到 recall / hit / rejection 均 1.000，并修好测试被本地 `.env` 污染的问题。Day 27 已写完第五周周报（见 `WEEK1.md`）；GitHub 仍停在 Day 25，Day 23–27 共 55 个文件待推送。远程 SSH 于 12-14 连接超时，12-19 VPN 恢复后短暂可用，长连接会因校园网重置断开。远程 Docker 部署仍受 `docker` 组权限限制，需管理员加组后再做。
+按 `WEEK1.md` 逐天推进。W5 主线是 RAG 评测深耕：Day 23 评测集扩容至 56 题 + 分层指标，Day 24 用 bigram 零依赖方案把同义改写 recall 从 0.2 提到 0.8 并加索引模式一致性校验，Day 25 用内容词覆盖率证据门把负样本 rejection 从 0 提到 0.556（零误杀）。W6 Day 26 已完成真实 LLM 评测：DeepSeek + 智谱 embedding-3 全链路拿到 recall / hit / rejection 均 1.000，并修好测试被本地 `.env` 污染的问题。Day 27 已写完第五周周报（见 `WEEK1.md`），并已把 Day 23–27 全部同步到 GitHub（12 个新 commit，公开 API 核对关键文件一致）。Day 29 已切到第六周主线「真实 LLM 驱动 Agent 决策」：修复知识检索工具索引错配并把证据门下沉到工具层，19 题真实 function calling 决策评测三项指标全 1.000；下一步 Day 30 推进真实 LLM 多步工具链评测。Day 29 改动待下次 `python push_via_api.py` 同步 GitHub。远程 SSH 于 12-14 连接超时，12-19 VPN 恢复后短暂可用，长连接会因校园网重置断开。远程 Docker 部署仍受 `docker` 组权限限制，需管理员加组后再做。
