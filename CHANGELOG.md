@@ -3,6 +3,21 @@
 按逐日迭代记录项目变更，格式参考 [Keep a Changelog](https://keepachangelog.com/)。
 学习过程记录见 `WEEK1.md`，项目总览见 `README.md`。
 
+## [Day 32] - 2026-12-24 — Agent vs 固定工作流 RAG：真实链路成本/质量对照
+
+### Added
+- `src/observability.py`：默认关闭的轻量请求观测钩子（`observe` / `set_listener`），记录真实外部请求的 kind、耗时与 usage，异常不影响主流程；在 `src/llm.py`（`_post_chat` / `_iter_stream_deltas`）与 `src/embeddings.py`（`_api_embedding`）埋点。
+- `scripts/evaluate_cost_quality_live.py`、`data/eval/cost_quality_live_cases.json`：21 题同题双链路对照（kb_simple 7、kb_reasoning 3、negative 3、tool_only 6、chitchat 2），比较 `rag.ask()` 固定工作流与 `Agent.run()` 真实 LLM 决策的质量、拒答率、延迟、API 调用次数与 chat/embed token。
+- `data/eval/cost_quality_live_report.json`、`data/eval/cost_quality_live_judge.json`：完整对照报告与失分题语义复核；含按组拆分、逐题对比、oracle 分流上界与示例关键词路由分析。
+- `tests/test_cost_quality.py`：14 个离线单测，覆盖观测钩子、成本聚合、正负样本隔离、判官口径与路由计算。
+
+### Notes
+- 主口径（确定性判据）：固定 RAG `hit=0.524`、负样本拒答 `1.000`、非负样本误拒答 `0.556`、平均延迟 `1.08s`、chat `0.76` 次/题；Agent `hit=1.000`、负样本拒答 `1.000`、误拒答 `0.000`、平均延迟 `2.00s`（1.85x）、chat `2.05` 次/题（2.69x）。两者 `agent_only=10`、`fixed_only=0`。
+- 语义复核改判 2 题（`kb_overlap`、`opinion_emb` 开头写「资料中没有直接解释」但实质答对），修正后固定 RAG `hit=0.619`；主口径不改以保证历史可比。
+- chat token（usage 完整覆盖 21/21 题）：固定 RAG `8454 prompt + 1168 completion`，Agent `68817 prompt + 3268 completion`；prompt 放大 8.14x、completion 仅 2.8x，说明 Agent 主要成本来自每轮重复发送工具 schema 与历史上下文，而非生成长度。chat 与 embed token 分列，因计费单价不同。
+- 示例路由把 6 道工具题交给 Agent、其余走固定 RAG：chat 调用从 43 降到 29（-32.6%），`hit=0.810`、平均延迟 `1.29s`；报告明确区分 oracle 上界与可落地关键词规则。
+- 全量测试 **109/109 通过**。
+
 ## [Day 31] - 2026-12-24 — SSE 接入真实模型：逐 token 输出与工具轨迹实时推送
 
 ### Added
