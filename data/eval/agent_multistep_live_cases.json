@@ -1,0 +1,63 @@
+{
+  "note": "W6 Day30 真实 LLM「算→记→读」数据依赖链评测集。dependencies 从真实 trace 独立校验，不信任模型自述；step 与 from_step 均为 trace 的 0 基下标。kind=contains 表示字符串包含，equals 表示字符串相等。",
+  "cases": [
+    {
+      "id": "chain_free_key",
+      "kind": "自由契约-算记读",
+      "question": "先算 12*(3+4)，把结果记下来，再读回来确认",
+      "max_steps": 5,
+      "expected_tools": ["calculator", "remember", "recall"],
+      "dependencies": [
+        {"kind": "contains", "step": 1, "field": "value", "from_step": 0, "from_path": "result"},
+        {"kind": "equals", "step": 2, "field": "key", "from_step": 1, "from_path": "key"},
+        {"kind": "result_equals", "step": 2, "result_field": "value", "from_step": 1, "from_path": "value"}
+      ],
+      "expected_result": "84",
+      "answer_expect": ["84", ["回读", "读回"], "确认"]
+    },
+    {
+      "id": "chain_strict_contract",
+      "kind": "严格契约-算记读",
+      "question": "先算 12*(3+4)，把结果记下来，key 用 last_result，value 只填纯数字结果，再读回来确认",
+      "max_steps": 5,
+      "expected_tools": ["calculator", "remember", "recall"],
+      "dependencies": [
+        {"kind": "equals", "step": 1, "field": "value", "from_step": 0, "from_path": "result"},
+        {"kind": "equals", "step": 2, "field": "key", "from_step": 1, "from_path": "key"},
+        {"kind": "result_equals", "step": 2, "result_field": "value", "from_step": 1, "from_path": "value"}
+      ],
+      "expected_memory": {"last_result": "84"},
+      "expected_result": "84",
+      "answer_expect": ["84", "last_result"]
+    },
+    {
+      "id": "chain_generalize",
+      "kind": "泛化表达式-算记读",
+      "question": "先算 6*7，把结果记下来，再读回来确认",
+      "max_steps": 5,
+      "expected_tools": ["calculator", "remember", "recall"],
+      "dependencies": [
+        {"kind": "equals", "step": 1, "field": "value", "from_step": 0, "from_path": "result"},
+        {"kind": "equals", "step": 2, "field": "key", "from_step": 1, "from_path": "key"},
+        {"kind": "result_equals", "step": 2, "result_field": "value", "from_step": 1, "from_path": "value"}
+      ],
+      "expected_result": "42",
+      "answer_expect": ["42", "确认"]
+    },
+    {
+      "id": "chain_four_hop",
+      "kind": "四级依赖-算记读再算",
+      "question": "先算 12*(3+4)，把结果记成 last_result，再读回来，然后用读回的值加 16 算一下",
+      "max_steps": 6,
+      "expected_tools": ["calculator", "remember", "recall", "calculator"],
+      "dependencies": [
+        {"kind": "equals", "step": 1, "field": "value", "from_step": 0, "from_path": "result"},
+        {"kind": "equals", "step": 2, "field": "key", "from_step": 1, "from_path": "key"},
+        {"kind": "result_equals", "step": 2, "result_field": "value", "from_step": 1, "from_path": "value"},
+        {"kind": "contains", "step": 3, "field": "expression", "from_step": 2, "from_path": "value"}
+      ],
+      "expected_result": "100",
+      "answer_expect": ["84", "100"]
+    }
+  ]
+}
