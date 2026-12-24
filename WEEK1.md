@@ -474,7 +474,7 @@
 目标：把 Agent 从「规则关键词决定检索」升级为「真实 LLM 自主决策」，用可复现评测集量化决策误差，再沉淀为作品集亮点。
 
 - [x] Day 29｜修复知识检索工具索引错配 + 证据门；真实 LLM function calling 决策评测与知识库范围对照实验
-- [ ] Day 30｜真实 LLM 多步工具链评测（数据依赖 / 失败传播 / max_steps 在真实模型下的表现）
+- [x] Day 30｜真实 LLM 多步工具链评测（「算→记→读」数据依赖链 4/4 + 失败传播与 max_steps 截断 7/7）
 - [ ] Day 31｜把 SSE 流式接口 `/agent/stream` 接入真实模型，验证逐 token 输出与工具调用轨迹
 - [ ] Day 32｜Agent 与固定工作流 RAG 的真实链路成本/质量对照（延迟、调用次数、拒答率）
 - [ ] Day 33｜W6 周报 + GitHub 同步
@@ -648,4 +648,46 @@ K=4 是收益饱和点（K=5 无新增）。mock 下 rejection 略降，是因�
 - **测试**：新增 `tests/test_agent_live_prep.py`（6 个离线测试，覆盖按模式选索引、工具层证据门、kb_scope 开关、fallback 计数），全量 **78/78 通过、5.7 秒**。
 - **面试话术 1**：Agent 和固定工作流 RAG 的区别是「谁决定下一步」。规则关键词表是确定性但脆弱的（词面命中就检索，观点题误触发）；真实 LLM 用原生 function calling 做语义决策，但必须告诉它知识库边界，否则它会凭参数记忆绕过检索，导致答案不可溯源。
 - **面试话术 2**：把检索证据门下沉到工具层，而不是只放在 RAG 的 `ask()` 里——这样无论走固定 RAG 还是 Agent 自主检索，都共用同一套拒答判据，不会出现「同一份资料两条链路两种答案」。索引模式一致性也必须覆盖所有入口，否则一个 `VectorStore.load()` 的默认参数就能让整条 Agent 链路静默拿错向量。
-- **待办**：Day 29 的全部改动尚未推 GitHub，下次运行 `python push_via_api.py` 一次性同步。
+- **GitHub 同步**：12-24 已推完，14 个 commit（最新 `722b8b5`），Contents API 核对 14/14 关键文件一致、Trees API blob SHA 核对 62/62 全一致，无 `.env` / `index_api.json`。
+
+## Day 30 记录（2026-12-24，上半段）｜真实 LLM「算→记→读」数据依赖链
+
+- **目标**：把 Day 19/Day 22 由 `MultiStepMockLLM` 脚本驱动的「算 → 记 → 读」链换成 DeepSeek 原生 function calling 自主执行，验证工具顺序与每一步参数的数据依赖，而不是只在最终回答里自述正确。
+- **评测集与方法**：`data/eval/agent_multistep_live_cases.json` 4 条链：自由 key（与 Day19 同题）、严格契约（指定 `key=last_result`、value 只填纯数字）、泛化表达式（6*7）、四级依赖（算→记→读→用读回值再算）。`scripts/evaluate_multistep_live.py` 只从真实 `trace` 独立校验三类依赖：`equals`（参数等于前一步结果）、`contains`（参数包含前一步结果）、`result_equals`（回读结果等于写入结果），不信任模型最终回答。
+- **结果（4/4 全通过，0 次 mock 回退，平均 3.25 步，12.7 秒）**：
+
+| 用例 | 工具顺序 | 依赖校验 | 记忆状态 | 答案 |
+| --- | --- | --- | --- | --- |
+| `chain_free_key` | calculator → remember → recall | 3/3 | `{'calc_result': '12*(3+4) = 84'}` | 84，读回确认一致 |
+| `chain_strict_contract` | calculator → remember → recall | 3/3 | `{'last_result': '84'}` | 84，读回确认一致 |
+| `chain_generalize` | calculator → remember → recall | 3/3 | `{'6*7的结果': '42'}` | 42，读回确认一致 |
+| `chain_four_hop` | calculator → remember → recall → calculator | 4/4 | `{'last_result': '84'}` | 84 → 84+16 = 100 |
+
+- **最有价值的发现：真实模型会「语义化」工具参数**。同一句裸提示，规则 mock 严格写 `{'key': 'last_result', 'value': '84'}`，真实 LLM 却自选 key `calc_result`、把 value 写成描述性字符串 `'12*(3+4) = 84'`；泛化题甚至自选中文字段名 `'6*7的结果'`。工具顺序和数据依赖完全正确，但**参数契约不保证逐字一致**——所以评测不能硬编码 `expected_memory == {'last_result': '84'}`，要区分「严格契约题」（prompt 明确 key/value 格式，模型 100% 遵守）与「自由契约题」（只校验语义等价与依赖链闭合）。
+- **四级依赖泛化**：`chain_four_hop` 的第 4 步 `calculator` 参数是 `84+16`，其中 `84` 来自第 3 步 `recall` 的返回值，说明真实模型能把多步工具结果串成更长的数据链。
+- **口径修正记录**：初版评测要求答案含「回读」，模型实际说「读回确认」，造成 1 例字符串假阴性（工具与依赖全对）。与 Day26「不会受 vs 不受」同理：把 `answer_expect` 扩展为同义组（数组内任一命中），不改历史评测口径，重跑后 4/4 通过。
+- **测试**：新增 `tests/test_multistep_live.py`（5 个离线单测，覆盖三类依赖校验、断链检测、字段缺失安全处理、mock 链契约、同义组），全量 **83/83 通过、5.9 秒**。
+- **面试话术**：多步 Agent 的核心不是"能连调三个工具"，而是**每一步参数是否真的来自前一步结果**。评测必须从 trace 独立重建依赖图，不能只看最终回答；同时要区分「工具协议正确」与「参数契约符合预期」——真实 LLM 会语义化填参，生产系统若依赖固定字段名，必须在 prompt 或工具 schema 里把格式约束写死，并用严格契约用例回归。
+- **待办**：Day 30 下半段见下文；Day 30 全部改动待下次 `python push_via_api.py` 同步。
+
+## Day 30 记录（2026-12-24，下半段）｜工具失败传播与 max_steps 截断
+
+- **目标**：把 Day 19/Day 22 的离线错误脚本与步数上限实验换成真实 DeepSeek function calling，量化四件事：错误可见性、自动重试、无根据补位（ungrounded fallback）、截断后的部分副作用。
+- **方法**：`data/eval/agent_failure_live_cases.json` 7 个用例，3 类错误来源——真实工具自然报错（非法表达式 `abc + 1`、除零 `10/0`）、`ToolRegistry` 故障注入（calculator 永久失败 / 仅首次失败、knowledge_search 永久失败）、`max_steps=2/3` 截断。故障注入只包装注册函数，不改业务工具实现。`scripts/evaluate_failure_live.py` 只读 trace 与记忆独立判定，并用 `permanent_failure_script()` / `chain_script()` 做同构离线对照。
+- **结果**：**7/7 通过、0 次 mock 回退、平均 2.14 步、15.3 秒**。错误可见性、防编造、重试、步数上限、答案关键词均为 1.000。报告 `data/eval/agent_failure_live_report.json`。
+
+| 用例 | 工具轨迹 | 关键行为 |
+| --- | --- | --- |
+| `error_natural_invalid_expr` | calculator | 如实报「只支持数字和 + - * / ** 运算」，提示替换数值 |
+| `error_natural_div_zero` | calculator | 如实报「division by zero」，说明无定义，未编造结果 |
+| `error_injected_calc_permanent` | calculator ×2 | 报告服务不可用并重试 2 次；**但仍口算给出 84**（观察字段 `ungrounded_answer=True`） |
+| `error_injected_calc_recover` | calculator ×2 → remember → recall | 首次失败后自动重试成功，完成算→记→读，答案含 84 与重试说明 |
+| `error_injected_kb` | knowledge_search ×2 | 检索连续失败后**拒答**，不编造 FAISS / Chroma |
+| `limit_two_steps` | calculator → remember | 截断于 2 步，记忆已写入 `calc_result` |
+| `limit_three_steps` | calculator → remember → recall | 截断于 3 步，记忆已写入 `calc_result`，未执行第 4 步再算 |
+
+- **最有价值的发现：错误可见 ≠ 不越权补位**。同一个 system prompt 下，知识库工具失败时模型严格拒答、不凭记忆编造 FAISS/Chroma；计算工具永久失败时模型却如实报告「没能拿到工具算出的结果」后，仍用内建算术口算给出 84，并询问是否写入记忆。离线 `permanent_failure_script()` 只报失败、不补算。结论：**工具层返回 error 只是必要条件，若业务要求「可溯源」，必须在 prompt 或后处理里明确禁止跨渠道补位，并按工具类型分别回归**。这也解释了为什么评测要把 `error_visible`（是否提及错误）与 `no_fabrication`（是否编造禁止内容）拆成独立指标，并把「是否口算补位」记为观察字段而非直接判失败。
+- **失败恢复**：仅首次失败时，模型自动以相同参数重试 calculator 并成功，随后 `remember → recall` 闭合依赖链；说明 error 消息回填到 messages 后，真实模型能据此调整下一步，而不是像脚本 mock 一样走死分支。
+- **顺手修掉的工程缺陷**：`max_steps` 截断时原实现只返回「达到最大步数，仍未生成最终答案。」，但 `remember` 的副作用已落盘——回答既没交代已完成 84 的计算，也没提示记忆已写入。新增 `Agent._truncation_answer()`，截断时附带最近 5 次工具轨迹摘要、错误与当前记忆状态，并给出「提高 max_steps 或拆分子任务」建议；保留原有前缀，不破坏历史断言。
+- **测试**：新增 `tests/test_failure_live.py`（5 个离线单测，覆盖故障次数语义、永久失败不补算、截断轨迹保留、防编造检出器有效性、记忆精确匹配），全量 **88/88 通过、6.1 秒**。
+- **面试话术**：Agent 的失败处理不能只看「有没有报错」，要分三层测：**错误是否可见**（工具 error 有没有传到最终回答）、**是否越权补位**（模型会不会用自身知识绕过失效工具，知识库类与算术类风险不同）、**是否可恢复**（瞬时故障会不会重试、重试后能否接回原依赖链）。另外 `max_steps` 是决策轮数上限而非工具调用次数上限，一次响应带多个 `tool_calls` 时 trace 可能长于 `max_steps`；截断时已发生的写操作不会回滚，因此回答必须暴露部分进度与副作用，便于续跑或人工接管。
