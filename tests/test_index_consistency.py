@@ -103,14 +103,17 @@ class TestRealIndexFingerprint(unittest.TestCase):
         from src import embeddings
 
         data = json.loads(config.INDEX_PATH.read_text(encoding="utf-8"))
-        status, stored, current = VectorStore.check_embed_mode(data)
-        self.assertEqual(status, "ok", f"索引用 {stored} 构建，当前配置为 {current}")
+        # 仓库里的基线索引固定为 bigram，与开发者本地 .env 的 LOCAL_EMBED_MODE 无关
+        self.assertEqual(data.get("embed_mode"), "bigram", "仓库基线索引应保持 bigram 模式")
+        with patch.multiple(config, LOCAL_EMBED_MODE="bigram", EMBED_MODEL="", EMBED_KEY=""):
+            status, stored, current = VectorStore.check_embed_mode(data)
+            self.assertEqual(status, "ok", f"索引用 {stored} 构建，当前配置为 {current}")
 
-        # 抽样第一个 chunk：用当前模式重算向量，与落盘向量余弦相似度应接近 1
-        item = data["items"][0]
-        recomputed = embeddings.embed_texts([item["text"]])[0]
-        sim = sum(a * b for a, b in zip(item["vector"], recomputed))
-        self.assertGreater(sim, 0.99, f"向量指纹相似度仅 {sim:.3f}，索引与当前模式错配")
+            # 抽样第一个 chunk：用 bigram 重算向量，与落盘向量余弦相似度应接近 1
+            item = data["items"][0]
+            recomputed = embeddings.embed_texts([item["text"]])[0]
+            sim = sum(a * b for a, b in zip(item["vector"], recomputed))
+            self.assertGreater(sim, 0.99, f"向量指纹相似度仅 {sim:.3f}，索引与当前模式错配")
 
 
 if __name__ == "__main__":
