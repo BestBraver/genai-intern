@@ -266,7 +266,7 @@ python3 scripts/api_server.py --port 8000
 | GET | `/health` | 健康检查 |
 | GET | `/memory` | 查看 history / memory / trace 摘要 |
 | POST | `/agent` | 提交问题，返回 `answer` + `trace` + `history_turns` |
-| POST | `/agent/stream` | SSE 流式返回：`delta` 事件逐块推送答案，`done` 事件带 `trace` + `history_turns` |
+| POST | `/agent/stream` | SSE 流式返回：真实模型逐 token 发 `delta`，工具调用实时发 `tool_call` / `tool_result`，`done` 带 `answer` + `trace` + `steps` + `fallbacks` + `history_turns` |
 
 CMD 调用示例：
 
@@ -291,20 +291,36 @@ curl -N -X POST http://127.0.0.1:8000/agent/stream \
   -d "{\"question\":\"计算 12*(3+4)\"}"
 ```
 
-输出形如：
+真实模型下输出形如（工具轨迹在生成之前实时到达）：
 
 ```text
-event: delta
-data: {"delta": "计算结"}
+event: tool_call
+data: {"step": 1, "tool": "calculator", "arguments": {"expression": "12*(3+4)"}}
+
+event: tool_result
+data: {"step": 1, "tool": "calculator", "result": {"expression": "12*(3+4)", "result": 84}}
 
 event: delta
-data: {"delta": "果是 84。"}
+data: {"delta": "计算结果是 "}
+
+event: delta
+data: {"delta": "84。"}
 
 event: done
-data: {"trace": [...], "history_turns": 1}
+data: {"answer": "计算结果是 84。", "trace": [...], "steps": 1, "fallbacks": 0, "history_turns": 1}
 ```
 
-`delta` 片段按字符切块（`--stream-chunk` 控制块大小，`--stream-delay` 控制间隔），拼接后与 `/agent` 的完整答案一致。这是**应用层流式**——答案由 Agent 一次性生成后再分块推送；真正的 token 级流式需要 LLM 支持并返回 `stream=True`，属于后续可扩展点。教学价值在于讲清 SSE 协议（单向、基于 HTTP、自动重连）与 WebSocket（双向、独立协议）的区别。
+### 真流式改造与验证（W6 Day 31）
+
+```bash
+python scripts/evaluate_stream_live.py
+```
+
+`src/llm.py` 新增 `chat_stream()`：以 `stream=True` 请求 OpenAI 兼容接口，逐行解析 SSE，把文本片段直接 yield，把 `delta.tool_calls` 按 `index` 累积拼接成完整调用（首片带 id/name，后续片只带 arguments 片段）。`src/agent.py` 新增 `run_stream()` 生成 `delta` / `tool_call` / `tool_result` / `done` / `error` 事件，`run()` 改为消费同一生成器的 `done` 事件，保证同步与流式终态同源。离线 mock 或 `--mock` 模式仅发 `delta` + `done`（`--stream-chunk` / `--stream-delay` 控制切块演示），保持向后兼容。
+
+评测集 `data/eval/agent_stream_live_cases.json` 5 个场景（算→记→读、知识库检索、知识外拒答、寒暄、`max_steps` 截断）**5/5 通过、0 次 mock 回退**：硬约束为逐 token delta、delta 拼接与 `done.answer` 逐字一致、`tool_call`/`tool_result` 与 `done.trace` 实时配对；同步/流式逐字一致率作为观察指标（真实模型 temperature=0 仍有措辞与工具次数波动）。平均首事件 0.68s、首 token 1.75s、同步耗时 1.88s——旧实现要先跑完整个 Agent 再切块，首字延迟约等于总耗时；此外截断摘要现在也会走 `delta` 推送，避免前端只渲染 delta 时出现空白。报告 `data/eval/agent_stream_live_report.json`，离线回归 `tests/test_stream_live.py`，全量 95/95 通过。
+
+SSE 协议教学价值：单向、基于 HTTP、按 `event:` + `data:` + 空行分帧，与双向独立协议 WebSocket 的区别。
 
 ## Agent 评测（W3 Day 15）
 
@@ -478,9 +494,10 @@ curl.exe -N -X POST http://127.0.0.1:8000/agent/stream -H "Content-Type: applica
 - [x] 真实 LLM 驱动 Agent 决策：19 题检索/工具/答案全 1.000、0 次 mock 回退（W6 Day 29）
 - [x] 真实 LLM 多步数据依赖链：算→记→读 4/4 通过、0 次 mock 回退（W6 Day 30 上半段）
 - [x] 真实 LLM 工具失败传播与 max_steps 截断：7/7 通过、截断轨迹可审计（W6 Day 30 下半段）
+- [x] 真实模型 SSE 逐 token 流式 + 工具轨迹实时推送：5/5 通过（W6 Day 31）
 - [ ] 论文卡片（W9）
 - [ ] 完整仓库 + 简历 + 投递（W12）
 
 ## 下一步
 
-按 `WEEK1.md` 逐天推进。W5 主线是 RAG 评测深耕：Day 23 评测集扩容至 56 题 + 分层指标，Day 24 用 bigram 零依赖方案把同义改写 recall 从 0.2 提到 0.8 并加索引模式一致性校验，Day 25 用内容词覆盖率证据门把负样本 rejection 从 0 提到 0.556（零误杀）。W6 Day 26 已完成真实 LLM 评测：DeepSeek + 智谱 embedding-3 全链路拿到 recall / hit / rejection 均 1.000，并修好测试被本地 `.env` 污染的问题。Day 27 已写完第五周周报（见 `WEEK1.md`），并已把 Day 23–27 全部同步到 GitHub（12 个新 commit，公开 API 核对关键文件一致）。Day 29 已切到第六周主线「真实 LLM 驱动 Agent 决策」：修复知识检索工具索引错配并把证据门下沉到工具层，19 题真实 function calling 决策评测三项指标全 1.000；Day 30 已完成真实 LLM「算→记→读」数据依赖链（4/4）与工具失败传播 / `max_steps` 截断（7/7）评测，下一步 Day 31 把 SSE 流式接口 `/agent/stream` 接入真实模型。Day 29 已同步 GitHub（14 个 commit，62/62 文件一致），Day 30 改动待下次 `python push_via_api.py` 同步。远程 SSH 于 12-14 连接超时，12-19 VPN 恢复后短暂可用，长连接会因校园网重置断开。远程 Docker 部署仍受 `docker` 组权限限制，需管理员加组后再做。
+按 `WEEK1.md` 逐天推进。W5 主线是 RAG 评测深耕：Day 23 评测集扩容至 56 题 + 分层指标，Day 24 用 bigram 零依赖方案把同义改写 recall 从 0.2 提到 0.8 并加索引模式一致性校验，Day 25 用内容词覆盖率证据门把负样本 rejection 从 0 提到 0.556（零误杀）。W6 Day 26 已完成真实 LLM 评测：DeepSeek + 智谱 embedding-3 全链路拿到 recall / hit / rejection 均 1.000，并修好测试被本地 `.env` 污染的问题。Day 27 已写完第五周周报（见 `WEEK1.md`），并已把 Day 23–27 全部同步到 GitHub（12 个新 commit，公开 API 核对关键文件一致）。Day 29 已切到第六周主线「真实 LLM 驱动 Agent 决策」：修复知识检索工具索引错配并把证据门下沉到工具层，19 题真实 function calling 决策评测三项指标全 1.000；Day 30 已完成真实 LLM「算→记→读」数据依赖链（4/4）与工具失败传播 / `max_steps` 截断（7/7）；Day 31 已把 SSE `/agent/stream` 接入真实模型，实现逐 token 输出与工具轨迹实时推送（5/5 通过），下一步 Day 32 做 Agent 与固定工作流 RAG 的真实链路成本/质量对照。Day 30 已同步 GitHub（12 个 commit，70/70 文件一致），Day 31 改动待下次 `python push_via_api.py` 同步。远程 SSH 于 12-14 连接超时，12-19 VPN 恢复后短暂可用，长连接会因校园网重置断开。远程 Docker 部署仍受 `docker` 组权限限制，需管理员加组后再做。
