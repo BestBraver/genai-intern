@@ -44,3 +44,23 @@ TOP_K = int(get("TOP_K", "3"))
 EVIDENCE_GATE_THRESHOLD = float(get("EVIDENCE_GATE_THRESHOLD", "0.10"))
 DATA_DIR = ROOT / "data"
 INDEX_PATH = DATA_DIR / "index.json"
+# 真实向量索引由 scripts/evaluate_live.py 构建；api 模式必须读它，
+# 否则会出现「2048 维 api query 搜 256 维 bigram 索引」的静默错配。
+API_INDEX_PATH = DATA_DIR / "index_api.json"
+
+
+def active_index_path():
+    """按当前 embedding 模式返回对应索引，供 RAG 与 Agent 工具共用。"""
+    return API_INDEX_PATH if LOCAL_EMBED_MODE == "api" else INDEX_PATH
+
+
+# W6 Day29：让 Agent 知道知识库里到底有什么，避免「凭自身知识答对但漏检索」
+# 与「观点题里出现专业词就误检索」两类相反的决策错误。
+AGENT_KB_SCOPE = (
+    "本项目知识库包含三篇笔记：RAG fundamentals（RAG 定义、向量库 FAISS/Chroma、"
+    "recall@k 与 answer_hit、overlap 切分、Agent 与普通 API 的区别）、"
+    "Agent 工具调用实战笔记（function calling 定义与五步流程、工具描述写法、"
+    "失败模式、记忆与状态管理）、Embedding 模型选型笔记（哈希/text-embedding-3-small/"
+    "BGE/M3E、768 与 1536 维度、余弦相似度）。"
+    "上述主题的事实性问题即使你能凭自身知识回答，也必须先调用 knowledge_search 以保证可溯源。"
+)
