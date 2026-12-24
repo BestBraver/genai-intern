@@ -3,6 +3,16 @@
 按逐日迭代记录项目变更，格式参考 [Keep a Changelog](https://keepachangelog.com/)。
 学习过程记录见 `WEEK1.md`，项目总览见 `README.md`。
 
+## [Day 33] - 2026-12-24 — W6 周报与 GitHub 同步
+
+### Added
+- `COMMITS_W6.md`：整理 Day 29–32 共 46 个 commit（按天分组，附 SHA / message / UTC 时间与关键结果），以及推送核对快照。
+- `WEEK1.md`：新增「第六周周报（2026-12-21 ~ 12-27）」，含做了什么 / 卡在哪 / 下周改什么 / 验收口径，并勾选 Day 33。
+
+### Notes
+- Day 29–32 已推送并核对：80/80 清单文件与远程 blob SHA 0 差异，远程 96 个 blob，无 `.env` / `index_api.json`。
+- 全量测试维持 **109/109 通过**；Day 33 文档待下次 `python push_via_api.py` 同步。
+
 ## [Day 32] - 2026-12-24 — Agent vs 固定工作流 RAG：真实链路成本/质量对照
 
 ### Added
