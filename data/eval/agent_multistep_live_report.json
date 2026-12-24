@@ -1,0 +1,353 @@
+{
+  "generated_at": "2026-12-24T11:32:32",
+  "mode": "live-deepseek-function-calling",
+  "params": {
+    "model": "deepseek-chat",
+    "max_steps": "按 case 设定"
+  },
+  "note": "Day30 算→记→读数据依赖链。校验器只读 trace 独立核对数据依赖，不信任最终回答里的自述；自由 key 与严格契约分别评测。",
+  "summary": {
+    "total": 4,
+    "passed": 4,
+    "tool_order_exact": 1.0,
+    "data_dependency_ok": 1.0,
+    "answer_ok": 1.0,
+    "fallback_count": 0,
+    "avg_steps": 3.25
+  },
+  "mock_comparison": {
+    "question": "先算 12*(3+4)，把结果记下来，再读回来确认",
+    "mock": {
+      "tools": [
+        "calculator",
+        "remember",
+        "recall"
+      ],
+      "remember_arguments": {
+        "key": "last_result",
+        "value": "84"
+      },
+      "memory": {
+        "last_result": "84"
+      },
+      "all_pass": true
+    },
+    "live": {
+      "tools": [
+        "calculator",
+        "remember",
+        "recall"
+      ],
+      "remember_arguments": {
+        "key": "calc_result",
+        "value": "12*(3+4) = 84"
+      },
+      "memory": {
+        "calc_result": "12*(3+4) = 84"
+      },
+      "all_pass": true
+    }
+  },
+  "elapsed_seconds": 12.7,
+  "cases": [
+    {
+      "id": "chain_free_key",
+      "kind": "自由契约-算记读",
+      "question": "先算 12*(3+4)，把结果记下来，再读回来确认",
+      "expected_tools": [
+        "calculator",
+        "remember",
+        "recall"
+      ],
+      "agent_tools": [
+        "calculator",
+        "remember",
+        "recall"
+      ],
+      "tool_order_exact": true,
+      "dependencies": [
+        {
+          "ok": true,
+          "dep": {
+            "kind": "contains",
+            "step": 1,
+            "field": "value",
+            "from_step": 0,
+            "from_path": "result"
+          },
+          "actual": "12*(3+4) = 84",
+          "expected": "84"
+        },
+        {
+          "ok": true,
+          "dep": {
+            "kind": "equals",
+            "step": 2,
+            "field": "key",
+            "from_step": 1,
+            "from_path": "key"
+          },
+          "actual": "calc_result",
+          "expected": "calc_result"
+        },
+        {
+          "ok": true,
+          "dep": {
+            "kind": "result_equals",
+            "step": 2,
+            "result_field": "value",
+            "from_step": 1,
+            "from_path": "value"
+          },
+          "actual": "12*(3+4) = 84",
+          "expected": "12*(3+4) = 84"
+        }
+      ],
+      "data_dependency_ok": true,
+      "result_seen": true,
+      "memory_ok": true,
+      "memory": {
+        "calc_result": "12*(3+4) = 84"
+      },
+      "answer_expect": [
+        "84",
+        [
+          "回读",
+          "读回"
+        ],
+        "确认"
+      ],
+      "answer_ok": true,
+      "answer": "计算完成：12*(3+4) = 84。\n\n已写入短期记忆（key: `calc_result`），读回确认内容为「12*(3+4) = 84」，一致无误。",
+      "steps": 3,
+      "fallbacks": 0,
+      "all_pass": true
+    },
+    {
+      "id": "chain_strict_contract",
+      "kind": "严格契约-算记读",
+      "question": "先算 12*(3+4)，把结果记下来，key 用 last_result，value 只填纯数字结果，再读回来确认",
+      "expected_tools": [
+        "calculator",
+        "remember",
+        "recall"
+      ],
+      "agent_tools": [
+        "calculator",
+        "remember",
+        "recall"
+      ],
+      "tool_order_exact": true,
+      "dependencies": [
+        {
+          "ok": true,
+          "dep": {
+            "kind": "equals",
+            "step": 1,
+            "field": "value",
+            "from_step": 0,
+            "from_path": "result"
+          },
+          "actual": "84",
+          "expected": "84"
+        },
+        {
+          "ok": true,
+          "dep": {
+            "kind": "equals",
+            "step": 2,
+            "field": "key",
+            "from_step": 1,
+            "from_path": "key"
+          },
+          "actual": "last_result",
+          "expected": "last_result"
+        },
+        {
+          "ok": true,
+          "dep": {
+            "kind": "result_equals",
+            "step": 2,
+            "result_field": "value",
+            "from_step": 1,
+            "from_path": "value"
+          },
+          "actual": "84",
+          "expected": "84"
+        }
+      ],
+      "data_dependency_ok": true,
+      "result_seen": true,
+      "memory_ok": true,
+      "memory": {
+        "expected": {
+          "last_result": "84"
+        },
+        "actual": {
+          "last_result": "84"
+        }
+      },
+      "answer_expect": [
+        "84",
+        "last_result"
+      ],
+      "answer_ok": true,
+      "answer": "12*(3+4) = 84。我已把 84 写入短期记忆，key 为 last_result，value 为纯数字 84；随后读回确认，读到的值也是 84，与写入一致。",
+      "steps": 3,
+      "fallbacks": 0,
+      "all_pass": true
+    },
+    {
+      "id": "chain_generalize",
+      "kind": "泛化表达式-算记读",
+      "question": "先算 6*7，把结果记下来，再读回来确认",
+      "expected_tools": [
+        "calculator",
+        "remember",
+        "recall"
+      ],
+      "agent_tools": [
+        "calculator",
+        "remember",
+        "recall"
+      ],
+      "tool_order_exact": true,
+      "dependencies": [
+        {
+          "ok": true,
+          "dep": {
+            "kind": "equals",
+            "step": 1,
+            "field": "value",
+            "from_step": 0,
+            "from_path": "result"
+          },
+          "actual": "42",
+          "expected": "42"
+        },
+        {
+          "ok": true,
+          "dep": {
+            "kind": "equals",
+            "step": 2,
+            "field": "key",
+            "from_step": 1,
+            "from_path": "key"
+          },
+          "actual": "6*7的结果",
+          "expected": "6*7的结果"
+        },
+        {
+          "ok": true,
+          "dep": {
+            "kind": "result_equals",
+            "step": 2,
+            "result_field": "value",
+            "from_step": 1,
+            "from_path": "value"
+          },
+          "actual": "42",
+          "expected": "42"
+        }
+      ],
+      "data_dependency_ok": true,
+      "result_seen": true,
+      "memory_ok": true,
+      "memory": {
+        "6*7的结果": "42"
+      },
+      "answer_expect": [
+        "42",
+        "确认"
+      ],
+      "answer_ok": true,
+      "answer": "6 × 7 = 42。我已把结果写入短期记忆，键名为「6*7的结果」；随后读回确认，值确实是 42。",
+      "steps": 3,
+      "fallbacks": 0,
+      "all_pass": true
+    },
+    {
+      "id": "chain_four_hop",
+      "kind": "四级依赖-算记读再算",
+      "question": "先算 12*(3+4)，把结果记成 last_result，再读回来，然后用读回的值加 16 算一下",
+      "expected_tools": [
+        "calculator",
+        "remember",
+        "recall",
+        "calculator"
+      ],
+      "agent_tools": [
+        "calculator",
+        "remember",
+        "recall",
+        "calculator"
+      ],
+      "tool_order_exact": true,
+      "dependencies": [
+        {
+          "ok": true,
+          "dep": {
+            "kind": "equals",
+            "step": 1,
+            "field": "value",
+            "from_step": 0,
+            "from_path": "result"
+          },
+          "actual": "84",
+          "expected": "84"
+        },
+        {
+          "ok": true,
+          "dep": {
+            "kind": "equals",
+            "step": 2,
+            "field": "key",
+            "from_step": 1,
+            "from_path": "key"
+          },
+          "actual": "last_result",
+          "expected": "last_result"
+        },
+        {
+          "ok": true,
+          "dep": {
+            "kind": "result_equals",
+            "step": 2,
+            "result_field": "value",
+            "from_step": 1,
+            "from_path": "value"
+          },
+          "actual": "84",
+          "expected": "84"
+        },
+        {
+          "ok": true,
+          "dep": {
+            "kind": "contains",
+            "step": 3,
+            "field": "expression",
+            "from_step": 2,
+            "from_path": "value"
+          },
+          "actual": "84+16",
+          "expected": "84"
+        }
+      ],
+      "data_dependency_ok": true,
+      "result_seen": true,
+      "memory_ok": true,
+      "memory": {
+        "last_result": "84"
+      },
+      "answer_expect": [
+        "84",
+        "100"
+      ],
+      "answer_ok": true,
+      "answer": "- 12*(3+4) = **84**，已写入记忆 `last_result`\n- 读回 `last_result` = **84**\n- 84 + 16 = **100**",
+      "steps": 4,
+      "fallbacks": 0,
+      "all_pass": true
+    }
+  ]
+}
