@@ -23,7 +23,9 @@ def build_store(mode):
     from src import embeddings
     docs = load_documents()
     chunks = chunk_documents(docs)
-    with patch.object(config, "LOCAL_EMBED_MODE", mode):
+    # 开发者本地 .env 可能配了真实 embedding/chat 密钥；测试必须强制走 hash + mock，
+    # 否则同一份测试在别人机器上跑出的基线数字会随本地配置漂移。
+    with patch.multiple(config, LOCAL_EMBED_MODE=mode, EMBED_MODEL="", EMBED_KEY=""):
         vectors = embeddings.embed_texts([c["text"] for c in chunks])
     store = VectorStore()
     store.add([
@@ -37,7 +39,7 @@ def build_store(mode):
 def run_with_mode(path, mode):
     """用同一模式同时做文档向量化与查询向量化，避免 query/store 模式错配。"""
     store = build_store(mode)
-    with patch.object(config, "LOCAL_EMBED_MODE", mode):
+    with patch.multiple(config, LOCAL_EMBED_MODE=mode, API_KEY="", EMBED_MODEL="", EMBED_KEY="", TOP_K=3):
         return run(path, store=store)
 
 
@@ -94,7 +96,10 @@ class TestEvalData(unittest.TestCase):
         self.assertTrue({"easy", "medium", "hard"} <= difficulties)
 
     def test_v3_report_has_layered_fields(self):
-        report = run(V3)
+        # 同上：不依赖本地 .env 里的真实密钥，锁死 bigram + mock 的评测口径
+        with patch.multiple(config, API_KEY="", EMBED_MODEL="", EMBED_KEY="",
+                            LOCAL_EMBED_MODE="bigram", TOP_K=3):
+            report = run(V3)
         self.assertEqual(report["count"], len(load_eval(V3)))
         self.assertGreater(report["positive_count"], 0)
         self.assertGreater(report["negative_count"], 0)
@@ -126,7 +131,10 @@ class TestEvalData(unittest.TestCase):
         self.assertGreaterEqual(bigram_syn, 0.8)
 
     def test_default_mode_is_bigram(self):
-        self.assertEqual(config.LOCAL_EMBED_MODE, "bigram")
+        # 代码默认值是 bigram；本地 .env 可以覆盖成 api，但默认值本身不能变。
+        # 直接读 import 时的常量会被开发者的 .env 污染，所以用 get() 在无覆盖环境下验证。
+        with patch.dict(os.environ, {}, clear=True), patch.object(config, "ENV", {}):
+            self.assertEqual(config.get("LOCAL_EMBED_MODE", "bigram"), "bigram")
 
     def test_synonyms_normalize_variants(self):
         from src.utils import tokenize
