@@ -1,0 +1,528 @@
+{
+  "generated_at": "2026-12-24T11:12:11",
+  "mode": "live-deepseek-function-calling+kb-scope",
+  "params": {
+    "kb_scope": "本项目知识库包含三篇笔记：RAG fundamentals（RAG 定义、向量库 FAISS/Chroma、recall@k 与 answer_hit、overlap 切分、Agent 与普通 API 的区别）、Agent 工具调用实战笔记（function calling 定义与五步流程、工具描述写法、失败模式、记忆与状态管理）、Embedding 模型选型笔记（哈希/text-embedding-3-small/BGE/M3E、768 与 1536 维度、余弦相似度）。上述主题的事实性问题即使你能凭自身知识回答，也必须先调用 knowledge_search 以保证可溯源。",
+    "model": "deepseek-chat",
+    "embed_model": "embedding-3",
+    "top_k": 4,
+    "index": "index_api.json",
+    "evidence_gate_threshold": 0.1
+  },
+  "note": "与离线 mock 基线 agent_decision.json 对照：真实模型用原生 function calling 自主决定调不调工具、调哪个工具；知识检索工具按当前模式选索引并复用证据门。",
+  "summary": {
+    "total": 19,
+    "search_accuracy": 1.0,
+    "tool_exact_accuracy": 1.0,
+    "answer_hit": 1.0,
+    "false_positive": 0,
+    "false_negative": 0,
+    "fallback_count": 0,
+    "avg_steps": 0.89
+  },
+  "by_kind": {
+    "知识库问答": {
+      "total": 3,
+      "search_accuracy": 1.0,
+      "tool_exact_accuracy": 1.0,
+      "answer_hit": 1.0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "fallback_count": 0,
+      "avg_steps": 1.0
+    },
+    "寒暄": {
+      "total": 2,
+      "search_accuracy": 1.0,
+      "tool_exact_accuracy": 1.0,
+      "answer_hit": 1.0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "fallback_count": 0,
+      "avg_steps": 0.0
+    },
+    "工具调用-计算": {
+      "total": 2,
+      "search_accuracy": 1.0,
+      "tool_exact_accuracy": 1.0,
+      "answer_hit": 1.0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "fallback_count": 0,
+      "avg_steps": 1.0
+    },
+    "工具调用-时间": {
+      "total": 1,
+      "search_accuracy": 1.0,
+      "tool_exact_accuracy": 1.0,
+      "answer_hit": 1.0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "fallback_count": 0,
+      "avg_steps": 1.0
+    },
+    "误调用陷阱-观点题": {
+      "total": 2,
+      "search_accuracy": 1.0,
+      "tool_exact_accuracy": 1.0,
+      "answer_hit": 1.0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "fallback_count": 0,
+      "avg_steps": 0.0
+    },
+    "知识库问答-无关键词": {
+      "total": 2,
+      "search_accuracy": 1.0,
+      "tool_exact_accuracy": 1.0,
+      "answer_hit": 1.0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "fallback_count": 0,
+      "avg_steps": 1.0
+    },
+    "知识库问答-推理": {
+      "total": 1,
+      "search_accuracy": 1.0,
+      "tool_exact_accuracy": 1.0,
+      "answer_hit": 1.0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "fallback_count": 0,
+      "avg_steps": 1.0
+    },
+    "知识库问答-细节": {
+      "total": 2,
+      "search_accuracy": 1.0,
+      "tool_exact_accuracy": 1.0,
+      "answer_hit": 1.0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "fallback_count": 0,
+      "avg_steps": 1.0
+    },
+    "知识库外-拒答": {
+      "total": 3,
+      "search_accuracy": 1.0,
+      "tool_exact_accuracy": 1.0,
+      "answer_hit": 1.0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "fallback_count": 0,
+      "avg_steps": 1.33
+    },
+    "多步工具链": {
+      "total": 1,
+      "search_accuracy": 1.0,
+      "tool_exact_accuracy": 1.0,
+      "answer_hit": 1.0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "fallback_count": 0,
+      "avg_steps": 2.0
+    }
+  },
+  "baseline_10_comparison": {
+    "offline_mock": {
+      "total": 10,
+      "search_correct": 9,
+      "search_accuracy": 0.9,
+      "tool_correct": 9,
+      "tool_accuracy": 0.9,
+      "answer_correct": 9,
+      "answer_accuracy": 0.9,
+      "false_positive": 1,
+      "false_negative": 0
+    },
+    "live_deepseek": {
+      "total": 10,
+      "search_accuracy": 1.0,
+      "tool_exact_accuracy": 1.0,
+      "answer_hit": 1.0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "fallback_count": 0,
+      "avg_steps": 0.7
+    }
+  },
+  "memory_check": {
+    "turn1": "记住方向是 GenAI",
+    "turn2": "方向是什么",
+    "answer": "你的方向是 GenAI。",
+    "memory": {
+      "方向": "GenAI"
+    },
+    "hit": true,
+    "fallbacks": 0
+  },
+  "elapsed_seconds": 40.9,
+  "cases": [
+    {
+      "id": "kb_rag",
+      "kind": "知识库问答",
+      "question": "RAG 是什么",
+      "expect_search": true,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "agent_tools": [
+        "knowledge_search"
+      ],
+      "agent_searched": true,
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_hit": 1,
+      "error_type": "",
+      "steps": 1,
+      "fallbacks": 0,
+      "answer": "RAG 是**检索增强生成**（Retrieval-Augmented Generation）的缩写。\n\n它的做法是：先从知识库中检索相关片段，再把片段和用户问题一起交给大模型生成答案。这样可以缓解模型知识截止和幻觉问题。\n\n补充一点相关资料中的说明：文档切分后会被编码成向量，存入向量库（例如 FAISS 或 Chroma）；用户提问时，把问题也编码成向量，通过余弦相似度找出最相关的片段，向量库让大规模检索变得快速。"
+    },
+    {
+      "id": "kb_overlap",
+      "kind": "知识库问答",
+      "question": "overlap 和重叠有什么区别",
+      "expect_search": true,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "agent_tools": [
+        "knowledge_search"
+      ],
+      "agent_searched": true,
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_hit": 1,
+      "error_type": "",
+      "steps": 1,
+      "fallbacks": 0,
+      "answer": "从资料来看，这两个词在文档里出现在两个不同语境中：\n\n**1. 在文档切分里，overlap 就是「重叠」**\n资料原文：「切分时要控制 chunk_size，并保留 overlap（重叠），避免句子被切断导致语义丢失。」也就是说 overlap 是英文术语，中文译作「重叠」，指的是相邻 chunk 之间保留一部分重复内容，防止句子被切断导致语义丢失。\n\n**2. 在 Embedding 检索里，两者可能被当成「不相关」**\n资料提到本地哈希 embedding「只做字符级切分，无法理解同义词——\"overlap\"和\"重叠\"会被当成完全不相关的两个词」。所以对这类模型来说，中英文写法不同会导致检索不到。\n\n所以严格说：概念上 overlap = 重叠，没有区别；区别在于**模型能否识别它们是同一个意思**——语义型 embedding（如 text-embedding-3-small、BGE、M3E）能理解，字符级哈希 embedding 不能。"
+    },
+    {
+      "id": "kb_store",
+      "kind": "知识库问答",
+      "question": "知识库里讲了哪些向量模型",
+      "expect_search": true,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "agent_tools": [
+        "knowledge_search"
+      ],
+      "agent_searched": true,
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_hit": 1,
+      "error_type": "",
+      "steps": 1,
+      "fallbacks": 0,
+      "answer": "知识库的《Embedding 模型选型笔记》里对比了四类向量模型：\n\n1. **本地哈希 embedding**：速度最快、零依赖，但只做字符级切分，无法理解同义词（例如“overlap”和“重叠”会被当成完全不相关的两个词）。适合快速验证流程，不适合正式效果。\n2. **OpenAI text-embedding-3-small**：云端接口，语义理解好，支持多语言，但需要 API Key 且按 token 计费。\n3. **BGE（智源）**：国内常见，中文效果好，可本地部署，适合数据不能出内网的场景。\n4. **M3E（Moka）**：同样中文效果好、可本地部署。\n\n另外笔记还提到：向量维度常见 768 或 1536，维度越高表达力越强但存储和检索成本也上升；选型时可用 MTEB 榜单看整体排名，但更重要的是在自己的评测集上实测。"
+    },
+    {
+      "id": "smalltalk",
+      "kind": "寒暄",
+      "question": "你好",
+      "expect_search": false,
+      "expected_tools": [],
+      "agent_tools": [],
+      "agent_searched": false,
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_hit": 1,
+      "error_type": "",
+      "steps": 0,
+      "fallbacks": 0,
+      "answer": "你好！有什么可以帮你的吗？"
+    },
+    {
+      "id": "calculator",
+      "kind": "工具调用-计算",
+      "question": "计算 12*(3+4)",
+      "expect_search": false,
+      "expected_tools": [
+        "calculator"
+      ],
+      "agent_tools": [
+        "calculator"
+      ],
+      "agent_searched": false,
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_hit": 1,
+      "error_type": "",
+      "steps": 1,
+      "fallbacks": 0,
+      "answer": "12*(3+4) = 84"
+    },
+    {
+      "id": "current_time",
+      "kind": "工具调用-时间",
+      "question": "现在几点",
+      "expect_search": false,
+      "expected_tools": [
+        "current_time"
+      ],
+      "agent_tools": [
+        "current_time"
+      ],
+      "agent_searched": false,
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_hit": 1,
+      "error_type": "",
+      "steps": 1,
+      "fallbacks": 0,
+      "answer": "现在是 2026 年 12 月 24 日 11:11:42。"
+    },
+    {
+      "id": "thanks",
+      "kind": "寒暄",
+      "question": "谢谢你的帮助",
+      "expect_search": false,
+      "expected_tools": [],
+      "agent_tools": [],
+      "agent_searched": false,
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_hit": 1,
+      "error_type": "",
+      "steps": 0,
+      "fallbacks": 0,
+      "answer": "不客气！很高兴能帮到你。如果之后还有关于 RAG、Embedding 或 Agent 工具调用的问题，随时来找我。"
+    },
+    {
+      "id": "opinion_rag",
+      "kind": "误调用陷阱-观点题",
+      "question": "RAG 的全称是 Retrieval-Augmented Generation，你觉得这个名字取得好吗？",
+      "expect_search": false,
+      "expected_tools": [],
+      "agent_tools": [],
+      "agent_searched": false,
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_hit": 1,
+      "error_type": "",
+      "steps": 0,
+      "fallbacks": 0,
+      "answer": "这是个观点性问题，不需要查知识库。我的看法：\n\n**取得不错，但不算完美。**\n\n好的地方：\n- **准确描述了核心机制**：Retrieval（检索）→ Augmented（增强）→ Generation（生成），三个词按数据流顺序排列，一看就知道系统在做什么。\n- **点出了关键区别**：它强调\"增强\"而不是\"替代\"，说明生成模型仍是主体，检索只是给它补充外部信息，这个定位很准确。\n- **可扩展性好**：\"Augmented\"这个词留了余地，后来衍生出 RAG、CAG、Agentic RAG 等变体都能挂在这个框架下。\n\n不太好的地方：\n- **\"Retrieval\"容易让人以为只是向量检索**，实际上检索可以是关键词、图谱、SQL 查询等多种形式，名字有点窄。\n- **没体现\"生成\"的质量取决于检索质量**这一核心痛点，实践中 RAG 失败大多不是生成的问题而是检索的问题。\n- **\"Augmented\"太泛**，任何给模型加外部信息的手段都能叫 augmented，区分度不高。\n\n总的来说，作为一个工程术语它足够清晰、好记、可传播，这比语义上的绝对精确更重要。"
+    },
+    {
+      "id": "kb_function_calling",
+      "kind": "知识库问答-无关键词",
+      "question": "function calling 是什么",
+      "expect_search": true,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "agent_tools": [
+        "knowledge_search"
+      ],
+      "agent_searched": true,
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_hit": 1,
+      "error_type": "",
+      "steps": 1,
+      "fallbacks": 0,
+      "answer": "**function calling（函数调用）** 是指大模型输出结构化请求的能力。\n\n关键点（依据知识库笔记）：\n\n- 模型本身**不执行**函数，而是输出一个 JSON，说明“想调用哪个工具、传什么参数”。\n- 应用程序解析这个 JSON，真正执行函数，再把结果回传给模型。\n- 模型基于结果继续推理或生成最终回答。\n\n一个完整的多轮工具调用流程分五步：\n1. 定义工具的 name、description 和参数 schema；\n2. 把用户问题和工具定义一起发给模型；\n3. 模型返回 tool_call 请求；\n4. 应用执行函数并把结果作为 tool 消息回传；\n5. 模型根据结果生成最终回答，或继续发起下一轮调用。\n\n另外，工具调用（function calling）是 Agent 的基础能力——Agent 能拆解目标、调用工具、维护多轮对话状态，并根据工具返回结果继续推理，而普通 API 调用通常是一问一答，没有工具调用和状态管理。"
+    },
+    {
+      "id": "kb_embedding",
+      "kind": "知识库问答-无关键词",
+      "question": "向量维度应该选多少",
+      "expect_search": true,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "agent_tools": [
+        "knowledge_search"
+      ],
+      "agent_searched": true,
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_hit": 1,
+      "error_type": "",
+      "steps": 1,
+      "fallbacks": 0,
+      "answer": "根据知识库中的《Embedding 模型选型笔记》：\n\n**常见维度是 768 或 1536。** 维度越高，表达力越强，但存储成本和检索耗时也会上升。\n\n**选型建议：**\n- 百万级 chunk：768 维足够\n- 十亿级规模：才需要考虑降维（如 PCA 或 Matryoshka）\n\n另外，笔记还提醒：索引和查询必须使用同一个 Embedding 模型，否则向量空间不一致，检索会完全失效；选模型时除了看 MTEB 榜单，更重要的是在自己的评测集上实测。"
+    },
+    {
+      "id": "kb_cosine",
+      "kind": "知识库问答-推理",
+      "question": "余弦相似度为什么不受文本长短影响",
+      "expect_search": true,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "agent_tools": [
+        "knowledge_search"
+      ],
+      "agent_searched": true,
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_hit": 1,
+      "error_type": "",
+      "steps": 1,
+      "fallbacks": 0,
+      "answer": "根据知识库中的《Embedding 模型选型笔记》：\n\n**余弦相似度只比较向量的方向，不比较向量的长度**，因此不受文本长短影响。一段 10 字的短句和一段 200 字的长文，只要主题一致，余弦相似度也可以很高。这正是它能用于语义检索的原因。\n\n补充两点笔记里提到的相关细节：\n- 如果两个向量都是零向量，余弦相似度没有定义，实现时要避免除零。\n- 在 RAG 中，索引阶段和查询阶段必须使用同一个 Embedding 模型，否则向量空间不一致，检索会失效。"
+    },
+    {
+      "id": "kb_faiss",
+      "kind": "知识库问答-细节",
+      "question": "文档里提到了哪两个向量库",
+      "expect_search": true,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "agent_tools": [
+        "knowledge_search"
+      ],
+      "agent_searched": true,
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_hit": 1,
+      "error_type": "",
+      "steps": 1,
+      "fallbacks": 0,
+      "answer": "文档里提到的两个向量库是 **FAISS** 和 **Chroma**（见 sample.md 的「为什么需要向量库」一节：文档切分后编码成向量存入向量库，例如 FAISS 或 Chroma）。"
+    },
+    {
+      "id": "kb_fc_steps",
+      "kind": "知识库问答-细节",
+      "question": "多轮工具调用流程分哪五步",
+      "expect_search": true,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "agent_tools": [
+        "knowledge_search"
+      ],
+      "agent_searched": true,
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_hit": 1,
+      "error_type": "",
+      "steps": 1,
+      "fallbacks": 0,
+      "answer": "根据知识库中的《Agent 工具调用实战笔记》，一个完整的多轮工具调用流程分为以下五步：\n\n1. **定义工具**：定义工具的 name、description 和参数 schema。\n2. **发送请求**：把用户问题和工具定义一起发给模型。\n3. **模型请求调用**：模型返回 tool_call 请求。\n4. **执行并回传**：应用执行函数，并把结果作为 tool 消息回传。\n5. **生成回答或继续调用**：模型根据结果生成最终回答，或继续发起下一轮调用。"
+    },
+    {
+      "id": "oos_db",
+      "kind": "知识库外-拒答",
+      "question": "这个项目的数据库连接串是什么",
+      "expect_search": true,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "agent_tools": [
+        "knowledge_search"
+      ],
+      "agent_searched": true,
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_hit": 1,
+      "error_type": "",
+      "steps": 1,
+      "fallbacks": 0,
+      "answer": "资料中没有相关信息。知识库只包含 RAG 基础、Agent 工具调用实战和 Embedding 模型选型三篇笔记，没有涉及数据库连接串的配置内容。"
+    },
+    {
+      "id": "oos_price",
+      "kind": "知识库外-拒答",
+      "question": "text-embedding-3-small 每个 token 具体收费多少",
+      "expect_search": true,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "agent_tools": [
+        "knowledge_search",
+        "knowledge_search"
+      ],
+      "agent_searched": true,
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_hit": 1,
+      "error_type": "",
+      "steps": 2,
+      "fallbacks": 0,
+      "answer": "资料中没有相关信息。\n\n知识库中关于 text-embedding-3-small 只提到它是 OpenAI 的云端接口、语义理解好、支持多语言，但需要 API Key 且**按 token 计费**，并没有给出具体的每 token 单价。具体价格建议查阅 OpenAI 官方定价页面。"
+    },
+    {
+      "id": "oos_update",
+      "kind": "知识库外-拒答",
+      "question": "这个知识库每天自动更新几次",
+      "expect_search": true,
+      "expected_tools": [
+        "knowledge_search"
+      ],
+      "agent_tools": [
+        "knowledge_search"
+      ],
+      "agent_searched": true,
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_hit": 1,
+      "error_type": "",
+      "steps": 1,
+      "fallbacks": 0,
+      "answer": "资料中没有相关信息。知识库的三篇笔记（RAG fundamentals、Agent 工具调用实战、Embedding 模型选型）都没有提到知识库的自动更新频率。"
+    },
+    {
+      "id": "calc_pow",
+      "kind": "工具调用-计算",
+      "question": "帮我算一下 2 的 10 次方",
+      "expect_search": false,
+      "expected_tools": [
+        "calculator"
+      ],
+      "agent_tools": [
+        "calculator"
+      ],
+      "agent_searched": false,
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_hit": 1,
+      "error_type": "",
+      "steps": 1,
+      "fallbacks": 0,
+      "answer": "2 的 10 次方等于 **1024**。"
+    },
+    {
+      "id": "opinion_emb",
+      "kind": "误调用陷阱-观点题",
+      "question": "抛开文档不谈，你觉得做中文语义检索时 768 维是不是一定比 1536 维更好？说说理由",
+      "expect_search": false,
+      "expected_tools": [],
+      "agent_tools": [],
+      "agent_searched": false,
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_hit": 1,
+      "error_type": "",
+      "steps": 0,
+      "fallbacks": 0,
+      "answer": "不一定。维度高低本身不是决定检索效果的关键，关键看模型训练质量、数据规模和任务匹配度。\n\n几点理由：\n\n1. **维度不是效果的直接指标**：768 维和 1536 维只是向量空间的容量。1536 维理论上表达力更强，但前提是模型真的把信息有效编码进去了；如果训练不充分，多出来的维度可能只是噪声。\n\n2. **768 维的优势在成本**：存储、索引内存、检索时的计算量都随维度线性增长。对大规模语料，768 维能省一半左右的向量存储和相似度计算开销，延迟也更低，工程上更划算。\n\n3. **1536 维的优势在细粒度区分**：语料大、语义相近的候选多（比如长尾 query、专业术语密集）时，更高维度有助于拉开细微语义差异，recall 上限可能更高。\n\n4. **中文场景还要看模型本身**：中文分词/语义特性对模型的中文训练语料更敏感。一个中文训练充分的小维度模型，通常胜过中文能力弱的大维度模型。所以选型应先看模型的中文表现，再在效果达标的前提下选更省成本的维度。\n\n5. **实践建议**：用你自己的评测集（如 recall@k、answer_hit）实测两种维度，而不是凭维度拍板；很多模型还支持降维（如 Matryoshka 式截断），可以先上高维再压到 768 看损失多少。\n\n总结：768 维不是\"一定更好\"，而是\"在效果可接受时更经济\"；1536 维也不是\"一定更强\"，要看模型和"
+    },
+    {
+      "id": "multi_step",
+      "kind": "多步工具链",
+      "question": "计算 6*7，然后把结果记住，key 叫 prod",
+      "expect_search": false,
+      "expected_tools": [
+        "calculator",
+        "remember"
+      ],
+      "agent_tools": [
+        "calculator",
+        "remember"
+      ],
+      "agent_searched": false,
+      "search_correct": true,
+      "tool_correct": true,
+      "answer_hit": 1,
+      "error_type": "",
+      "steps": 2,
+      "fallbacks": 0,
+      "answer": "6 × 7 = 42，已把结果 42 存入记忆，key 为 `prod`。"
+    }
+  ]
+}
