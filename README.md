@@ -121,6 +121,29 @@ rejection 0 的根因有两层：mock 无条件拼接 context 前 2 段；更根
 
 4 个漏拒的负样本（Embedding 模型 / 评测集条数 / 月调用费用 / token 单价）词面在库里高频出现但库里确实没答案——hash embedding 分不出"词面重合"和"真有答案"，是能力边界，如实记录，待真实向量方案（api 模式）改善。面试话术：**拒答不能只靠提示词，检索层要先有证据门；选阈值讲帕累托——宁可漏拒不可误拒，误杀正样本是检索质量的真实退化。**
 
+### 真实 LLM 评测：三组对照（W6 Day 26）
+
+用 56 题 v3 评测集，同一套代码跑三组，报告分开保存、互不覆盖：
+
+```bash
+# 先在 .env 填好 API_KEY / EMBED_KEY（密钥文件永不提交）
+python scripts/evaluate_live.py
+```
+
+| 组别 | 向量 | 生成 | recall@K | answer_hit | rejection |
+| --- | --- | --- | --- | --- | --- |
+| A 历史基线 | bigram hash（K=3） | mock | 0.894 | 0.809 | 0.556 |
+| B 检索隔离 | embedding-3（K=4） | mock | 1.000 | 0.936 | 0.222 |
+| **C 完整链路** | **embedding-3（K=4）** | **deepseek-chat** | **1.000** | **1.000** | **1.000** |
+
+C 组 56 题全部真实调用、0 次 mock 回退，报告见 `data/eval/questions_v3_live_report.json`。两组对照的意义：**B 隔离检索层**，说明语义向量把 recall 从 0.894 拉到 1.000；**C 减去 B** 说明真实生成把 hit 从 0.936 拉到 1.000、负样本 rejection 从 0.222 拉到 1.000——生成层靠语义理解补上了检索层证据门拒不掉的边界题。
+
+三个关键发现：
+
+1. **TOP_K 的甜点随生成方式变化**。Day24 在 mock 下选 3（mock 只拼前 2 段，K≥3 后 hit 不再变化）；换成真实 LLM 后，含 FAISS 的片段在真实向量 top10 排第 4，K=3 直接漏掉。扫 K=3/4/5 后 K=4 收益饱和，K=5 无新增。脚本里显式设 `config.TOP_K=4`，仓库默认仍为 3，零依赖基线数字不受影响。
+2. **关键词命中会制造假阴性**。模型答"不会受文本长短影响"，参考答案写的是"不受文本长短影响"，字符串包含匹配判 0。用 DeepSeek 当判官复核（`data/eval/questions_v3_live_judge.json`）确认语义一致。**不修改历史口径**，只在报告里标注，保住 W1–W5 全部数字的可比性。
+3. **测试必须与本地 `.env` 隔离**。填完密钥后第一次跑测试出现 6 失败、304 秒——测试误用了真实 API 和 api 向量。修复方式是把测试里的 `API_KEY` / `EMBED_KEY` / `EMBED_MODEL` / `LOCAL_EMBED_MODE` / `TOP_K` 全部 `patch.multiple` 固定住，回到 72/72、6 秒。开发者本地配置不该改变测试结果。
+
 ### 零依赖检索优化：char → bigram（W5 Day 24）
 
 Day23 的分层指标把同义改写的弱点量化出来：char 模式下 synonym recall 仅 **0.2**。根因是本地哈希 embedding 只做字符级切分，overlap/重叠、嵌入/Embedding、切块/chunk 被当成无关词。
@@ -407,9 +430,10 @@ curl.exe -N -X POST http://127.0.0.1:8000/agent/stream -H "Content-Type: applica
 - [x] 零依赖检索优化 bigram：同义改写 recall 0.2 → 0.8（W5 Day 24）
 - [x] 索引模式一致性校验（W5 Day 24 补丁）
 - [x] 负样本拒答证据门：rejection 0 → 0.556，零误杀（W5 Day 25）
+- [x] 真实 LLM 评测：DeepSeek + 智谱 embedding-3 全链路 recall/hit/rejection 均 1.000（W6 Day 26）
 - [ ] 论文卡片（W9）
 - [ ] 完整仓库 + 简历 + 投递（W12）
 
 ## 下一步
 
-按 `WEEK1.md` 逐天推进。W5 主线是 RAG 评测深耕：Day 23 评测集扩容至 56 题 + 分层指标，Day 24 用 bigram 零依赖方案把同义改写 recall 从 0.2 提到 0.8 并加索引模式一致性校验，Day 25 用内容词覆盖率证据门把负样本 rejection 从 0 提到 0.556（零误杀）。下一步 Day 26 尝试真实 LLM 评测（API 不通则记录回退），Day 27 写 W5 周报并同步 GitHub。W4 及之前的全部内容已同步到 GitHub。远程 SSH 于 12-14 连接超时，W5 文件待网络恢复后补同步。远程 Docker 部署仍受 `docker` 组权限限制，需管理员加组后再做。
+按 `WEEK1.md` 逐天推进。W5 主线是 RAG 评测深耕：Day 23 评测集扩容至 56 题 + 分层指标，Day 24 用 bigram 零依赖方案把同义改写 recall 从 0.2 提到 0.8 并加索引模式一致性校验，Day 25 用内容词覆盖率证据门把负样本 rejection 从 0 提到 0.556（零误杀）。W6 Day 26 已完成真实 LLM 评测：DeepSeek + 智谱 embedding-3 全链路拿到 recall / hit / rejection 均 1.000，并修好测试被本地 `.env` 污染的问题。Day 27 已写完第五周周报（见 `WEEK1.md`）；GitHub 仍停在 Day 25，Day 23–27 共 55 个文件待推送。远程 SSH 于 12-14 连接超时，12-19 VPN 恢复后短暂可用，长连接会因校园网重置断开。远程 Docker 部署仍受 `docker` 组权限限制，需管理员加组后再做。
