@@ -475,7 +475,7 @@
 
 - [x] Day 29｜修复知识检索工具索引错配 + 证据门；真实 LLM function calling 决策评测与知识库范围对照实验
 - [x] Day 30｜真实 LLM 多步工具链评测（「算→记→读」数据依赖链 4/4 + 失败传播与 max_steps 截断 7/7）
-- [ ] Day 31｜把 SSE 流式接口 `/agent/stream` 接入真实模型，验证逐 token 输出与工具调用轨迹
+- [x] Day 31｜把 SSE 流式接口 `/agent/stream` 接入真实模型，验证逐 token 输出与工具调用轨迹（5/5 通过）
 - [ ] Day 32｜Agent 与固定工作流 RAG 的真实链路成本/质量对照（延迟、调用次数、拒答率）
 - [ ] Day 33｜W6 周报 + GitHub 同步
 - [ ] Day 34–36｜CV 论文自主慢读 / 补做；准备 W7 主线
@@ -691,3 +691,15 @@ K=4 是收益饱和点（K=5 无新增）。mock 下 rejection 略降，是因�
 - **顺手修掉的工程缺陷**：`max_steps` 截断时原实现只返回「达到最大步数，仍未生成最终答案。」，但 `remember` 的副作用已落盘——回答既没交代已完成 84 的计算，也没提示记忆已写入。新增 `Agent._truncation_answer()`，截断时附带最近 5 次工具轨迹摘要、错误与当前记忆状态，并给出「提高 max_steps 或拆分子任务」建议；保留原有前缀，不破坏历史断言。
 - **测试**：新增 `tests/test_failure_live.py`（5 个离线单测，覆盖故障次数语义、永久失败不补算、截断轨迹保留、防编造检出器有效性、记忆精确匹配），全量 **88/88 通过、6.1 秒**。
 - **面试话术**：Agent 的失败处理不能只看「有没有报错」，要分三层测：**错误是否可见**（工具 error 有没有传到最终回答）、**是否越权补位**（模型会不会用自身知识绕过失效工具，知识库类与算术类风险不同）、**是否可恢复**（瞬时故障会不会重试、重试后能否接回原依赖链）。另外 `max_steps` 是决策轮数上限而非工具调用次数上限，一次响应带多个 `tool_calls` 时 trace 可能长于 `max_steps`；截断时已发生的写操作不会回滚，因此回答必须暴露部分进度与副作用，便于续跑或人工接管。
+
+## Day 31 记录（2026-12-24）｜SSE 接入真实模型：逐 token 输出与工具轨迹实时推送
+
+- **目标**：把 W4 Day 18 的「先跑完 Agent 再按 3 字符切块」应用层伪流式升级为真实模型 streaming，让首 token 与工具调用轨迹在生成过程中实时到达客户端。
+- **实现**：
+  - `src/llm.py` 新增 `chat_stream()`：以 `stream=True` 请求 OpenAI 兼容接口，逐行解析 `data: {...}` / `[DONE]`，yield `('delta', 文本)` 与 `('tool_calls', 完整列表)`；`_accumulate_stream()` 按 `index` 累积 `delta.tool_calls` 分片（首片带 id/name，后续片只带 arguments 片段），流首包前若报 tools 不支持则降级重发。
+  - `src/agent.py` 新增 `run_stream(question, stream_chunk, stream_delay)`：真实模型逐 token 发 `delta`，工具调用实时发 `tool_call` / `tool_result`，结束发 `done`（含 answer / trace / steps / fallbacks / history_turns），API 失败发 `error` 并回退 mock；`run()` 改为消费同一生成器的 `done` 事件，从架构上保证 `/agent` 与 `/agent/stream` 终态同源。离线 mock 仍只发 `delta` + `done`，保持既有消费者兼容。
+  - `scripts/api_server.py` 的 `/agent/stream` 改为逐事件转发 `run_stream()`，`/agent` 同步响应补充 `steps` / `fallbacks` 字段。
+- **评测**：`data/eval/agent_stream_live_cases.json` 5 个场景（算→记→读、知识库检索、知识外拒答、寒暄、`max_steps=2` 截断），`scripts/evaluate_stream_live.py` 在干净 Agent 状态下分别跑同步与流式。**5/5 通过、0 次 mock 回退**：协议合规、delta 数量、delta 拼接与 `done.answer` 逐字一致、`tool_call`/`tool_result` 与 `done.trace` 实时配对均为 1.000；平均首事件 0.68s、首 token 1.75s、同步全链路 1.88s、流式总耗时 1.90s。报告 `data/eval/agent_stream_live_report.json`。
+- **两个工程中发现的坑**：① `max_steps` 截断时原本 `done.answer` 有截断摘要却不走 `delta`，前端只渲染 delta 会空白——现改为截断摘要也走 `_emit_answer()` 推送；② 真实模型在 temperature=0 下同步与两次流式仍有措辞差异与工具次数波动（本轮逐字一致率 0.6、轨迹一致率 1.0），因此评测把「delta 拼接 == done.answer」「流式事件与 done.trace 配对」设为硬约束，把「同步/流式逐字一致」降级为观察指标，避免把模型非确定性误判为流式协议 bug。
+- **测试**：新增 `tests/test_stream_live.py`（7 个离线单测，覆盖 tool_calls 分片合并、mock 事件序列、原生流式事件配对、run/run_stream 终态一致、截断摘要推送、chunk_answer 兼容别名），全量 **95/95 通过**。
+- **面试话术**：真流式与伪流式的区别不在「有没有 SSE」，而在**首字延迟是否独立于全链路耗时**：伪流式要等 Agent 跑完才切块，首字延迟 ≈ 总耗时；真流式在工具调用阶段就能实时推送 `tool_call`/`tool_result`，生成阶段逐 token 推送 `delta`。流式协议的关键是两条一致性：客户端拼接的 delta 必须逐字等于 `done.answer`，流中工具事件必须与 `done.trace` 一一配对；另外流式 tool_calls 是按 `index` 分片返回 JSON 参数片段的，必须累积完整后再解析执行，不能拿到第一片就调用工具。
