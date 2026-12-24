@@ -4,6 +4,7 @@ import urllib.error
 import urllib.request
 
 import config
+from .observability import observe
 
 SYSTEM_PROMPT = (
     "你是知识库问答助手。逐条核对所有资料：综合与问题相关的句子完整作答，"
@@ -13,21 +14,23 @@ SYSTEM_PROMPT = (
 
 
 def _post_chat(payload):
-    req = urllib.request.Request(
-        config.API_BASE + "/chat/completions",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json", "Authorization": "Bearer " + config.API_KEY},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=120) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        body = e.read().decode("utf-8", errors="replace")[:500]
-        raise RuntimeError(f"模型 API 返回 HTTP {e.code}: {body}") from e
-    except urllib.error.URLError as e:
-        raise RuntimeError(f"连不上模型 API（{config.API_BASE}）：{e.reason}") from e
-    return data["choices"][0]["message"]
+    with observe("chat", stream=False, tools=bool(payload.get("tools"))) as ev:
+        req = urllib.request.Request(
+            config.API_BASE + "/chat/completions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Authorization": "Bearer " + config.API_KEY},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            body = e.read().decode("utf-8", errors="replace")[:500]
+            raise RuntimeError(f"模型 API 返回 HTTP {e.code}: {body}") from e
+        except urllib.error.URLError as e:
+            raise RuntimeError(f"连不上模型 API（{config.API_BASE}）：{e.reason}") from e
+        ev["usage"] = data.get("usage") or {}
+        return data["choices"][0]["message"]
 
 
 def chat(messages, tools=None, temperature=0):
@@ -57,34 +60,39 @@ def chat(messages, tools=None, temperature=0):
 
 def _iter_stream_deltas(payload):
     """逐行读取 OpenAI 兼容 SSE 流，yield 每个 choice 的 delta 字典。"""
-    req = urllib.request.Request(
-        config.API_BASE + "/chat/completions",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json", "Authorization": "Bearer " + config.API_KEY},
-        method="POST",
-    )
-    try:
-        resp = urllib.request.urlopen(req, timeout=120)
-    except urllib.error.HTTPError as e:
-        body = e.read().decode("utf-8", errors="replace")[:500]
-        raise RuntimeError(f"模型 API 返回 HTTP {e.code}: {body}") from e
-    except urllib.error.URLError as e:
-        raise RuntimeError(f"连不上模型 API（{config.API_BASE}）：{e.reason}") from e
+    with observe("chat_stream", stream=True, tools=bool(payload.get("tools"))) as ev:
+        req = urllib.request.Request(
+            config.API_BASE + "/chat/completions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Authorization": "Bearer " + config.API_KEY},
+            method="POST",
+        )
+        try:
+            resp = urllib.request.urlopen(req, timeout=120)
+        except urllib.error.HTTPError as e:
+            body = e.read().decode("utf-8", errors="replace")[:500]
+            raise RuntimeError(f"模型 API 返回 HTTP {e.code}: {body}") from e
+        except urllib.error.URLError as e:
+            raise RuntimeError(f"连不上模型 API（{config.API_BASE}）：{e.reason}") from e
 
-    with resp:
-        for raw in resp:
-            line = raw.decode("utf-8").strip()
-            if not line.startswith("data: "):
-                continue
-            data = line[6:].strip()
-            if data == "[DONE]":
-                break
-            chunk = json.loads(data)
-            if chunk.get("error"):
-                raise RuntimeError(f"模型 API 流式错误：{chunk['error']}")
-            choices = chunk.get("choices") or []
-            if choices:
-                yield choices[0].get("delta") or {}
+        usage = {}
+        with resp:
+            for raw in resp:
+                line = raw.decode("utf-8").strip()
+                if not line.startswith("data: "):
+                    continue
+                data = line[6:].strip()
+                if data == "[DONE]":
+                    break
+                chunk = json.loads(data)
+                if chunk.get("usage"):
+                    usage = chunk["usage"]
+                if chunk.get("error"):
+                    raise RuntimeError(f"模型 API 流式错误：{chunk['error']}")
+                choices = chunk.get("choices") or []
+                if choices:
+                    yield choices[0].get("delta") or {}
+        ev["usage"] = usage
 
 
 def _accumulate_stream(deltas):
