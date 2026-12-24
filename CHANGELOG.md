@@ -3,6 +3,21 @@
 按逐日迭代记录项目变更，格式参考 [Keep a Changelog](https://keepachangelog.com/)。
 学习过程记录见 `WEEK1.md`，项目总览见 `README.md`。
 
+## [Day 31] - 2026-12-24 — SSE 接入真实模型：逐 token 输出与工具轨迹实时推送
+
+### Added
+- `src/llm.py`：`chat_stream()` 与 `_accumulate_stream()`，OpenAI 兼容 `stream=True` 逐行解析，合并按 `index` 分片的 `delta.tool_calls`。
+- `src/agent.py`：`run_stream()` 产出 `delta` / `tool_call` / `tool_result` / `done` / `error` 事件；`run()` 改为消费同一生成器的 `done` 事件；`max_steps` 截断摘要也作为 `delta` 推送。
+- `scripts/evaluate_stream_live.py`、`data/eval/agent_stream_live_cases.json`、`data/eval/agent_stream_live_report.json`：5 场景真实流式评测，5/5 通过、0 次 mock 回退。
+- `tests/test_stream_live.py`：7 个离线单测（分片合并、事件顺序、轨迹配对、终态一致、截断推送）。
+
+### Changed
+- `scripts/api_server.py`：`/agent/stream` 逐事件转发 `run_stream()`；`chunk_answer` 复用 `src.agent.chunk_text`；`/agent` 同步响应补充 `steps` / `fallbacks`。
+
+### Notes
+- 平均首事件 0.68s、首 token 1.75s、同步耗时 1.88s；旧伪流式首字延迟约等于总耗时。
+- 硬约束为 delta 拼接与 `done.answer` 逐字一致、流式工具事件与 `done.trace` 配对；同步/流式逐字一致率仅作观察指标（真实模型 temperature=0 仍有措辞与工具次数波动）。全量测试 95/95 通过。
+
 ## [Day 30] - 2026-12-24 — 工具失败传播与 max_steps 截断（下半段）
 
 ### Added
