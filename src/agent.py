@@ -1,6 +1,7 @@
 """最小 Agent 循环：工具调用 → 结果回填 → 最终回答。"""
 import json
 import re
+import time
 
 import config
 from . import llm
@@ -47,6 +48,14 @@ def _parse_json(text):
         except Exception:
             return None
     return None
+
+
+def chunk_text(text, size=3):
+    """把文本切成小块用于 SSE 推送；拼接后与原文本完全一致。"""
+    if size < 1:
+        size = 1
+    text = str(text)
+    return [text[i:i + size] for i in range(0, len(text), size)] or [""]
 
 
 def _tool_call(name, arguments):
@@ -248,19 +257,53 @@ class Agent:
         self.trace = []
         self.tools.memory.clear()
 
-    def _call_llm(self, messages):
+    def _stream_llm(self, messages):
+        """产出 ('delta', 文本) / ('tool_calls', 列表) / ('mock_message', 消息) / ('error', 信息)。"""
         tools = self.tools.list_schemas()
         if self.llm_client is not None:
-            return self.llm_client(messages, tools=tools, temperature=0)
+            yield ("mock_message", self.llm_client(messages, tools=tools, temperature=0))
+            return
         if not config.API_KEY:
-            return RuleBasedMockLLM()(messages, tools=tools, temperature=0)
+            yield ("mock_message", RuleBasedMockLLM()(messages, tools=tools, temperature=0))
+            return
         try:
-            return llm.chat(messages, tools=tools, temperature=0)
+            yield from llm.chat_stream(messages, tools=tools, temperature=0)
         except RuntimeError as exc:
             # 网络不通时仍然能离线演示 Agent 循环；计数供评测识别「假成功」。
             self.fallbacks += 1
             print(f"[warn] LLM API failed, fallback to rule mock: {exc}")
-            return RuleBasedMockLLM()(messages, tools=tools, temperature=0)
+            yield ("error", {"message": str(exc), "fallback": True})
+            yield ("mock_message", RuleBasedMockLLM()(messages, tools=tools, temperature=0))
+
+    def _emit_answer(self, text, stream_chunk, stream_delay):
+        content = "" if text is None else str(text)
+        for piece in chunk_text(content, stream_chunk):
+            yield {"event": "delta", "data": {"delta": piece}}
+            if stream_delay:
+                time.sleep(stream_delay)
+
+    def _execute_tool_calls(self, tool_calls, step, messages, native_stream):
+        # assistant 消息只追加一次，后面紧跟全部 tool 结果，才符合 OpenAI 协议。
+        messages.append({"role": "assistant", "content": "", "tool_calls": tool_calls})
+        for call in tool_calls:
+            function = call.get("function", {})
+            name = function.get("name", "")
+            arguments = _parse_json(function.get("arguments", "{}")) or {}
+            if native_stream:
+                yield {"event": "tool_call", "data": {"step": step, "tool": name, "arguments": arguments}}
+            result = self.tools.call(name, arguments)
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": call.get("id", f"call_{step}"),
+                    "content": json.dumps(result, ensure_ascii=False),
+                }
+            )
+            self.trace.append(
+                {"step": step, "tool": name, "arguments": arguments, "result": result}
+            )
+            if native_stream:
+                yield {"event": "tool_result", "data": {"step": step, "tool": name, "result": result}}
 
     def _truncation_answer(self):
         """步数上限截断时保留已完成的工具轨迹与记忆状态，便于审计与续跑。"""
@@ -293,71 +336,96 @@ class Agent:
         if len(self.history) > self.history_limit * 2:
             self.history = self.history[-self.history_limit * 2:]
 
-    def run(self, question):
+    def run_stream(self, question, stream_chunk=3, stream_delay=0):
+        """流式 Agent 循环，yield SSE 事件字典。
+
+        真实模型：逐 token 发 delta，工具调用实时发 tool_call / tool_result，结束发 done。
+        离线 mock：仅发 delta + done，保持既有 SSE 消费者与测试兼容。
+        run() 消费同一生成器的 done 事件，确保同步与流式答案严格一致。
+        """
         self.trace = []
         self.fallbacks = 0
+        native_stream = self.llm_client is None and bool(config.API_KEY)
         messages = [self._system_message()]
         messages.extend(self.history)
         messages.append({"role": "user", "content": question})
 
-        for step in range(1, self.max_steps + 1):
-            message = self._call_llm(messages)
-
-            # 原生 function calling：一次响应可能带多个 tool_calls。
-            # assistant 消息只追加一次，后面紧跟全部 tool 结果，才符合 OpenAI 协议。
-            tool_calls = message.get("tool_calls") or []
-            if tool_calls:
-                messages.append(message)
-                for call in tool_calls:
-                    function = call.get("function", {})
-                    name = function.get("name", "")
-                    arguments = _parse_json(function.get("arguments", "{}")) or {}
-                    result = self.tools.call(name, arguments)
-                    messages.append(
-                        {
-                            "role": "tool",
-                            "tool_call_id": call.get("id", f"call_{step}"),
-                            "content": json.dumps(result, ensure_ascii=False),
-                        }
-                    )
-                    self.trace.append(
-                        {"step": step, "tool": name, "arguments": arguments, "result": result}
-                    )
-                continue
-
-            # 兼容模式：模型用 JSON 文本表达工具调用或最终回答
-            parsed = _parse_json(message.get("content", ""))
-            if isinstance(parsed, dict) and "tool" in parsed:
-                name = parsed["tool"]
-                arguments = parsed.get("arguments") or {}
-                result = self.tools.call(name, arguments)
-                messages.append({"role": "assistant", "content": message.get("content", "")})
-                messages.append(
-                    {
-                        "role": "user",
-                        "content": (
-                            f"工具 {name} 的结果：{json.dumps(result, ensure_ascii=False)}。"
-                            f"请基于结果回答用户问题：{question}"
-                        ),
-                    }
-                )
-                self.trace.append({"step": step, "tool": name, "arguments": arguments, "result": result})
-                continue
-
-            final = parsed.get("final") if isinstance(parsed, dict) and "final" in parsed else message.get("content", "")
-            self._remember_turn(question, final)
+        def finish(answer):
+            self._remember_turn(question, answer)
             return {
-                "answer": final,
-                "trace": list(self.trace),
-                "steps": len(self.trace),
-                "fallbacks": self.fallbacks,
+                "event": "done",
+                "data": {
+                    "answer": answer,
+                    "trace": list(self.trace),
+                    "steps": len(self.trace),
+                    "fallbacks": self.fallbacks,
+                    "history_turns": len(self.history) // 2,
+                },
             }
 
+        for step in range(1, self.max_steps + 1):
+            text_parts = []
+            mock_message = None
+            for kind, value in self._stream_llm(messages):
+                if kind == "delta":
+                    text_parts.append(value)
+                    if native_stream:
+                        yield {"event": "delta", "data": {"delta": value}}
+                elif kind == "tool_calls":
+                    yield from self._execute_tool_calls(value, step, messages, native_stream)
+                elif kind == "error":
+                    yield {"event": "error", "data": value}
+                elif kind == "mock_message":
+                    mock_message = value
+
+            if mock_message is not None:
+                message = mock_message
+                tool_calls = message.get("tool_calls") or []
+                if tool_calls:
+                    yield from self._execute_tool_calls(tool_calls, step, messages, native_stream)
+                    continue
+
+                # 兼容模式：模型用 JSON 文本表达工具调用或最终回答
+                parsed = _parse_json(message.get("content", ""))
+                if isinstance(parsed, dict) and "tool" in parsed:
+                    name = parsed["tool"]
+                    arguments = parsed.get("arguments") or {}
+                    result = self.tools.call(name, arguments)
+                    messages.append({"role": "assistant", "content": message.get("content", "")})
+                    messages.append(
+                        {
+                            "role": "user",
+                            "content": (
+                                f"工具 {name} 的结果：{json.dumps(result, ensure_ascii=False)}。"
+                                f"请基于结果回答用户问题：{question}"
+                            ),
+                        }
+                    )
+                    self.trace.append({"step": step, "tool": name, "arguments": arguments, "result": result})
+                    continue
+
+                final = parsed.get("final") if isinstance(parsed, dict) and "final" in parsed else message.get("content", "")
+                yield from self._emit_answer(final, stream_chunk, stream_delay)
+                yield finish(final)
+                return
+
+            if text_parts:
+                final = "".join(text_parts)
+                yield finish(final)
+                return
+
         answer = self._truncation_answer()
-        self._remember_turn(question, answer)
+        yield from self._emit_answer(answer, stream_chunk, stream_delay)
+        yield finish(answer)
+
+    def run(self, question):
+        final = None
+        for event in self.run_stream(question):
+            if event["event"] == "done":
+                final = event["data"]
         return {
-            "answer": answer,
-            "trace": list(self.trace),
-            "steps": len(self.trace),
-            "fallbacks": self.fallbacks,
+            "answer": final["answer"],
+            "trace": final["trace"],
+            "steps": final["steps"],
+            "fallbacks": final["fallbacks"],
         }
