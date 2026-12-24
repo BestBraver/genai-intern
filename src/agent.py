@@ -12,10 +12,15 @@ AGENT_SYSTEM_PROMPT = """你是一个可以使用工具的助手。
 __TOOLS__
 
 输出规则：
-1. 如果要调用工具，只输出一个 JSON：{"tool": "工具名", "arguments": {...}}
-2. 如果已经可以回答，只输出一个 JSON：{"final": "最终回答"}
-3. 不要输出 JSON 以外的解释文字。
-4. 工具结果不够时，可以再调用一次工具；足够时直接给 final。
+1. 优先使用平台原生 function calling 发起工具调用；只有接口不支持工具调用时，
+   才用 JSON 文本协议：{"tool": "工具名", "arguments": {...}} 或 {"final": "最终回答"}，
+   且不要输出 JSON 以外的解释文字。
+2. 涉及知识库事实（文档、概念、配置、术语）时必须先调用 knowledge_search，
+   不要凭模型记忆编造资料内容；回答时只依据工具返回的片段。
+3. knowledge_search 返回空列表，或片段明显与问题无关时，明确回答「资料中没有相关信息」，
+   不要用低分片段硬凑答案。
+4. 寒暄、观点评价、常识判断、算术与时间查询不要调用 knowledge_search。
+5. 工具结果不够时可以再调用一次工具；足够时直接给最终回答。
 
 当前短期记忆（key-value）：
 __MEMORY__
@@ -206,13 +211,15 @@ class MultiStepMockLLM:
 
 
 class Agent:
-    def __init__(self, tools=None, llm_client=None, max_steps=5, history_limit=6):
+    def __init__(self, tools=None, llm_client=None, max_steps=5, history_limit=6, kb_scope=None):
         self.tools = tools or build_default_registry()
         self.llm_client = llm_client
         self.max_steps = max_steps
         self.history_limit = history_limit
+        self.kb_scope = config.AGENT_KB_SCOPE if kb_scope is None else kb_scope
         self.history = []
         self.trace = []
+        self.fallbacks = 0
 
     def _memory_summary(self):
         text = json.dumps(self.tools.memory, ensure_ascii=False)
@@ -224,6 +231,8 @@ class Agent:
             .replace("__TOOLS__", json.dumps(self.tools.list_brief(), ensure_ascii=False, indent=2))
             .replace("__MEMORY__", self._memory_summary())
         )
+        if self.kb_scope:
+            content += "\n\n知识库覆盖范围：" + self.kb_scope
         return {"role": "system", "content": content}
 
     def state_summary(self):
@@ -248,7 +257,8 @@ class Agent:
         try:
             return llm.chat(messages, tools=tools, temperature=0)
         except RuntimeError as exc:
-            # 网络不通时仍然能离线演示 Agent 循环。
+            # 网络不通时仍然能离线演示 Agent 循环；计数供评测识别「假成功」。
+            self.fallbacks += 1
             print(f"[warn] LLM API failed, fallback to rule mock: {exc}")
             return RuleBasedMockLLM()(messages, tools=tools, temperature=0)
 
@@ -264,6 +274,7 @@ class Agent:
 
     def run(self, question):
         self.trace = []
+        self.fallbacks = 0
         messages = [self._system_message()]
         messages.extend(self.history)
         messages.append({"role": "user", "content": question})
@@ -314,8 +325,18 @@ class Agent:
 
             final = parsed.get("final") if isinstance(parsed, dict) and "final" in parsed else message.get("content", "")
             self._remember_turn(question, final)
-            return {"answer": final, "trace": list(self.trace)}
+            return {
+                "answer": final,
+                "trace": list(self.trace),
+                "steps": len(self.trace),
+                "fallbacks": self.fallbacks,
+            }
 
         answer = "达到最大步数，仍未生成最终答案。"
         self._remember_turn(question, answer)
-        return {"answer": answer, "trace": list(self.trace)}
+        return {
+            "answer": answer,
+            "trace": list(self.trace),
+            "steps": len(self.trace),
+            "fallbacks": self.fallbacks,
+        }
