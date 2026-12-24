@@ -3,7 +3,9 @@ import ast
 import operator
 from datetime import datetime
 
+import config
 from . import embeddings
+from .rag import evidence_gate
 from .vectorstore import VectorStore
 
 _BINOPS = {
@@ -41,18 +43,29 @@ def current_time():
     return {"now": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
 
 
-def knowledge_search(query, top_k=3):
-    """把已有 RAG 检索层包装成工具。"""
+def knowledge_search(query, top_k=None):
+    """把已有 RAG 检索层包装成工具。
+
+    W6 Day29：
+      1. 按当前 embed 模式选择索引（api 模式读 index_api.json），避免向量维度错配；
+      2. 复用 W5 Day25 的证据门，无相关证据时返回空列表，
+         让真实模型看到「资料中没有」而不是拿低分片段硬凑答案。
+    """
     try:
-        store = VectorStore.load()
-        hits = store.search(embeddings.embed_query(query), top_k)
+        store = VectorStore.load(config.active_index_path())
+        hits = store.search(embeddings.embed_query(query), top_k or config.TOP_K)
+        contexts = [
+            {"text": item["text"], "meta": item["meta"], "score": score}
+            for item, score in hits
+        ]
+        kept = evidence_gate(query, contexts)
         return [
             {
-                "source": item["meta"].get("source", ""),
-                "score": round(score, 4),
-                "text": item["text"][:300],
+                "source": c["meta"].get("source", ""),
+                "score": round(c["score"], 4),
+                "text": c["text"][:300],
             }
-            for item, score in hits
+            for c in kept
         ]
     except Exception as exc:
         return {"error": f"知识库检索失败：{exc}"}
