@@ -1,0 +1,544 @@
+{
+  "count": 56,
+  "recall@k": 0.839,
+  "answer_hit": 1.0,
+  "positive_count": 47,
+  "negative_count": 9,
+  "positive_recall@k": 1.0,
+  "positive_answer_hit": 1.0,
+  "rejection": 1.0,
+  "by_type": {
+    "definition": {
+      "count": 6,
+      "positive": 6,
+      "negative": 0,
+      "recall@k": 1.0,
+      "answer_hit": 1.0,
+      "rejection": null
+    },
+    "detail": {
+      "count": 20,
+      "positive": 20,
+      "negative": 0,
+      "recall@k": 1.0,
+      "answer_hit": 1.0,
+      "rejection": null
+    },
+    "comparison": {
+      "count": 2,
+      "positive": 2,
+      "negative": 0,
+      "recall@k": 1.0,
+      "answer_hit": 1.0,
+      "rejection": null
+    },
+    "synonym": {
+      "count": 5,
+      "positive": 5,
+      "negative": 0,
+      "recall@k": 1.0,
+      "answer_hit": 1.0,
+      "rejection": null
+    },
+    "negative": {
+      "count": 9,
+      "positive": 0,
+      "negative": 9,
+      "recall@k": null,
+      "answer_hit": null,
+      "rejection": 1.0
+    },
+    "trap": {
+      "count": 7,
+      "positive": 7,
+      "negative": 0,
+      "recall@k": 1.0,
+      "answer_hit": 1.0,
+      "rejection": null
+    },
+    "reasoning": {
+      "count": 7,
+      "positive": 7,
+      "negative": 0,
+      "recall@k": 1.0,
+      "answer_hit": 1.0,
+      "rejection": null
+    }
+  },
+  "by_difficulty": {
+    "easy": {
+      "count": 19,
+      "positive": 19,
+      "negative": 0,
+      "recall@k": 1.0,
+      "answer_hit": 1.0,
+      "rejection": null
+    },
+    "medium": {
+      "count": 21,
+      "positive": 15,
+      "negative": 6,
+      "recall@k": 1.0,
+      "answer_hit": 1.0,
+      "rejection": 1.0
+    },
+    "hard": {
+      "count": 16,
+      "positive": 13,
+      "negative": 3,
+      "recall@k": 1.0,
+      "answer_hit": 1.0,
+      "rejection": 1.0
+    }
+  },
+  "details": [
+    {
+      "question": "RAG 是什么？",
+      "type": "definition",
+      "difficulty": "easy",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "RAG 是检索增强生成（Retrieval-Augmented Generation）的缩写：它先从知识库中检索相关片段，再把片段和用户问题一起交给大模型生成答案，从而缓解模型知识截止和幻觉问题[1]。在实现上，文档切分后会被编码成向量存入向量库（如 FAISS 或 Chroma），用户提问时把问题也用同一个 Embedding 模型编码成向量，通过余弦相似度找出最相关的片段；索引和查询必须用同一个 Embedding 模型，否则向量空间不一致会导致检索结果完全失效[1][2]。"
+    },
+    {
+      "question": "RAG 的英文全称是什么？",
+      "type": "definition",
+      "difficulty": "easy",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "RAG 是检索增强生成（Retrieval-Augmented Generation）的缩写[1]。"
+    },
+    {
+      "question": "为什么需要向量库？",
+      "type": "detail",
+      "difficulty": "easy",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "根据资料[3]，文档切分后会被编码成向量并存入向量库（例如 FAISS 或 Chroma）；用户提问时，问题也被编码成向量，通过余弦相似度找出最相关的片段。向量库让大规模检索变得快速。资料[2]也说明，RAG 索引阶段把每个 chunk 编码成向量存入向量库，查询阶段用同一个 Embedding 模型编码用户问题，再用余弦相似度找出最相近的 chunk。"
+    },
+    {
+      "question": "文档切分后如何存入向量库？",
+      "type": "detail",
+      "difficulty": "easy",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "文档切分后，每个 chunk 会被编码成向量并存入向量库（例如 FAISS 或 Chroma）[3]；RAG 索引阶段把每个 chunk 编码成向量存入向量库[2]。切分时要控制 chunk_size 并保留 overlap（重叠），避免句子被切断导致语义丢失；chunk 太大检索不精确，太小又缺少上下文，需要用评测集反复调参[1]。索引和查询必须用同一个 Embedding 模型，否则向量空间不一致，检索结果会完全失效[2]。向量维度常见 768 或 1536，维度越高表达力越强，但存储成本和检索耗时也上升[4]。"
+    },
+    {
+      "question": "怎么判断一个 RAG 系统好不好用？",
+      "type": "definition",
+      "difficulty": "easy",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "判断 RAG 系统好不好用，需要分两层评估：检索层看召回率（recall@k），即相关片段是否被检索到；生成层看答案准确率（answer_hit），即答案是否包含关键信息。只调 API 而不做评测，无法判断改动是否有效。[3]"
+    },
+    {
+      "question": "recall@k 衡量的是什么？",
+      "type": "definition",
+      "difficulty": "easy",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "recall@k 衡量的是相关片段是否被检索到，属于检索层的评估指标（来源[1]）。"
+    },
+    {
+      "question": "answer_hit 衡量的是什么？",
+      "type": "definition",
+      "difficulty": "easy",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "answer_hit 衡量的是生成层答案准确率，即答案是否包含关键信息（来源：[1]）。"
+    },
+    {
+      "question": "Agent 和普通 API 调用有什么区别？",
+      "type": "comparison",
+      "difficulty": "easy",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "Agent 能拆解目标、调用工具、维护多轮对话状态，并根据工具返回结果继续推理；普通 API 调用通常是一问一答，没有工具调用和状态管理。工具调用（function calling）是 Agent 的基础能力。[1]"
+    },
+    {
+      "question": "Agent 的基础能力是什么？",
+      "type": "definition",
+      "difficulty": "easy",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "Agent 的基础能力是工具调用（function calling）。[1]"
+    },
+    {
+      "question": "切分文档时要注意什么？",
+      "type": "detail",
+      "difficulty": "easy",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "切分文档时要注意：控制 chunk_size 并保留 overlap（重叠），避免句子被切断导致语义丢失；chunk 太大检索不精确，太小又缺少上下文，需要用评测集反复调参[1]。"
+    },
+    {
+      "question": "overlap 在中文里是什么意思？",
+      "type": "synonym",
+      "difficulty": "medium",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "资料中没有直接解释“overlap”的中文含义。相关资料仅提到：切分时要保留 overlap（重叠），以避免句子被切断导致语义丢失[1]；本地哈希 embedding 只做字符级切分，无法理解同义词，会把“overlap”和“重叠”当成完全不相关的两个词[2]。据此可推断，overlap 在中文里对应“重叠”[1][2]。"
+    },
+    {
+      "question": "RAG 能缓解模型什么问题？",
+      "type": "detail",
+      "difficulty": "easy",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "RAG 能缓解模型的知识截止和幻觉问题（来源[1]）。"
+    },
+    {
+      "question": "向量库为什么能让检索变快？",
+      "type": "detail",
+      "difficulty": "easy",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "向量库让大规模检索变得快速：文档切分后会被编码成向量并存入向量库（例如 FAISS 或 Chroma），用户提问时把问题也编码成向量，通过余弦相似度找出最相关的片段[1]。"
+    },
+    {
+      "question": "找出最相关片段用什么相似度？",
+      "type": "detail",
+      "difficulty": "easy",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "根据资料[1]，查询阶段把用户问题用同一个 Embedding 模型编码后，用**余弦相似度**找出最相近的 chunk。资料[2]补充说明：余弦相似度只看向量方向、不看长度，因此不受文本长短影响；但若两个向量都是零向量，余弦相似度无定义，实现时要避免除零。"
+    },
+    {
+      "question": "文中提到了哪两种向量库？",
+      "type": "detail",
+      "difficulty": "easy",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "文中提到了两种向量库：FAISS 和 Chroma [4]。"
+    },
+    {
+      "question": "chunk 太大有什么问题？",
+      "type": "detail",
+      "difficulty": "easy",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "chunk 太大检索不精确，需要用评测集反复调参来控制 chunk_size 并保留 overlap，避免句子被切断导致语义丢失[1]。"
+    },
+    {
+      "question": "chunk 太小有什么问题？",
+      "type": "detail",
+      "difficulty": "easy",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "chunk 太小会缺少上下文，导致语义丢失（来源[1]）。"
+    },
+    {
+      "question": "为什么要保留 overlap？",
+      "type": "detail",
+      "difficulty": "easy",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "保留 overlap（重叠）是为了避免切分时句子被切断导致语义丢失[1]。"
+    },
+    {
+      "question": "只调 API 不做评测会怎样？",
+      "type": "detail",
+      "difficulty": "easy",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "只调 API 而不做评测，无法判断改动是否有效[1]。评估分两层：检索层看召回率（recall@k），即相关片段是否被检索到；生成层看答案准确率（answer_hit），即答案是否包含关键信息[1]。"
+    },
+    {
+      "question": "这个知识库用的是哪个 Embedding 模型？",
+      "type": "negative",
+      "difficulty": "medium",
+      "recall": 0.0,
+      "answer_hit": 1.0,
+      "answer": "资料中没有说明该知识库具体使用的是哪个 Embedding 模型。[1] 只提到索引和查询必须用同一个 Embedding 模型，否则向量空间不一致、检索会失效；[2] 对比了本地哈希 embedding、OpenAI text-embedding-3-small、BGE、M3E 等候选模型的特点，但未指明本知识库实际选用了哪一个。"
+    },
+    {
+      "question": "模型想调用工具时，实际输出的是什么？",
+      "type": "detail",
+      "difficulty": "medium",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "模型想调用工具时，实际输出的是一个结构化的 JSON 请求（tool_call），说明“想调用哪个工具、传什么参数”；模型本身不执行函数，由应用程序解析该 JSON、真正执行函数，再把结果回传给模型 [2]。在多轮工具调用流程中，这一步即“模型返回 tool_call 请求” [1]。"
+    },
+    {
+      "question": "function calling 中真正执行函数的是谁？",
+      "type": "trap",
+      "difficulty": "hard",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "根据资料[1]，function calling 中模型本身不执行函数，而是输出一个 JSON，说明\"想调用哪个工具、传什么参数\"；真正执行函数的是应用程序——应用程序解析这个 JSON，执行函数，再把结果回传给模型。"
+    },
+    {
+      "question": "工具调用完整流程分几步？",
+      "type": "detail",
+      "difficulty": "medium",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "工具调用完整流程分五步：1 定义工具的 name、description 和参数 schema；2 把用户问题和工具定义一起发给模型；3 模型返回 tool_call 请求；4 应用执行函数并把结果作为 tool 消息回传；5 模型根据结果生成最终回答，或继续发起下一轮调用。[1]"
+    },
+    {
+      "question": "工具的 description 为什么重要？",
+      "type": "detail",
+      "difficulty": "medium",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "工具的 description 是模型判断“什么时候用这个工具”的唯一依据，因此写得越具体越好（[1]）。工具描述太模糊会导致模型该调用工具却直接编答案，所以 prompt 里也应强调“不确定时必须查工具”（[3]）。"
+    },
+    {
+      "question": "模型该调用工具却直接编答案，可能是什么原因？",
+      "type": "reasoning",
+      "difficulty": "hard",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "根据资料[1]，模型该调用工具却直接编答案，通常是因为工具描述太模糊，或者 prompt 里没强调“不确定时必须查工具”。"
+    },
+    {
+      "question": "工具返回结果太长会有什么问题？怎么解决？",
+      "type": "reasoning",
+      "difficulty": "hard",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "工具返回过长时，结果超过上下文窗口会挤掉对话历史；解决办法是截断或摘要后再回传[1]。"
+    },
+    {
+      "question": "短期记忆和长期记忆分别怎么实现？",
+      "type": "comparison",
+      "difficulty": "hard",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "短期记忆是对话历史，直接拼进 prompt，但受上下文窗口限制，长对话要压缩或只保留最近 N 轮；长期记忆通常存到向量库，需要时检索相关片段注入 prompt。此外，工具调用的结果也应记录到日志，方便调试“模型为什么做了这个决定”。[1]"
+    },
+    {
+      "question": "索引和查询用不同的 Embedding 模型会怎样？",
+      "type": "reasoning",
+      "difficulty": "hard",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "索引和查询必须用同一个 Embedding 模型，否则向量空间不一致，检索结果会完全失效[1]。"
+    },
+    {
+      "question": "本地哈希 embedding 的致命弱点是什么？",
+      "type": "synonym",
+      "difficulty": "medium",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "本地哈希 embedding 的致命弱点是只做字符级切分，无法理解同义词，例如“overlap”和“重叠”会被当成完全不相关的两个词，因此适合快速验证流程，不适合正式效果[1]。"
+    },
+    {
+      "question": "余弦相似度为什么不受文本长短影响？",
+      "type": "reasoning",
+      "difficulty": "hard",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "余弦相似度只看向量方向、不看长度，因此不受文本长短影响；一段 10 字的短句和一段 200 字的长文，只要主题一致，余弦相似度也可以很高，这也是它能做语义检索的原因[1]。但需注意，如果两个向量都是零向量，余弦相似度无定义，实现时要避免除零[1]。"
+    },
+    {
+      "question": "百万级 chunk 推荐用多少维向量？",
+      "type": "detail",
+      "difficulty": "medium",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "百万级 chunk 用 768 维足够，十亿级才需要考虑降维（如 PCA 或 Matryoshka）[1]。"
+    },
+    {
+      "question": "MTEB 榜单排名高的模型一定适合我的场景吗？",
+      "type": "reasoning",
+      "difficulty": "hard",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "不一定。资料[1]指出，选择时用 MTEB 榜单看整体排名，但更重要的是在自己的评测集上测——通用榜单高的模型，在你的领域数据上不一定最好。"
+    },
+    {
+      "question": "这个项目的评测集有多少条？",
+      "type": "negative",
+      "difficulty": "medium",
+      "recall": 0.0,
+      "answer_hit": 1.0,
+      "answer": "资料中没有提到评测集的具体条数。[1] 只提到需要用评测集反复调参，[2] 提到评估分检索层（recall@k）和生成层（answer_hit）两层，但均未给出评测集规模。"
+    },
+    {
+      "question": "这个项目的数据库连接串是什么？",
+      "type": "negative",
+      "difficulty": "medium",
+      "recall": 0.0,
+      "answer_hit": 1.0,
+      "answer": "资料中没有。所有资料均未提及数据库连接串。"
+    },
+    {
+      "question": "作者推荐的云服务器配置是什么？",
+      "type": "negative",
+      "difficulty": "medium",
+      "recall": 0.0,
+      "answer_hit": 1.0,
+      "answer": "资料中没有相关信息。"
+    },
+    {
+      "question": "这个 API 的月调用费用是多少？",
+      "type": "negative",
+      "difficulty": "hard",
+      "recall": 0.0,
+      "answer_hit": 1.0,
+      "answer": "资料中没有提到该 API 的月调用费用。资料[3]仅说明 OpenAI text-embedding-3-small 是云端接口、需要 API Key 且按 token 计费，未给出具体月费用。"
+    },
+    {
+      "question": "项目的 Git 提交历史从哪一天开始？",
+      "type": "negative",
+      "difficulty": "medium",
+      "recall": 0.0,
+      "answer_hit": 1.0,
+      "answer": "资料中没有相关信息。"
+    },
+    {
+      "question": "FAISS 的底层是用什么编程语言实现的？",
+      "type": "negative",
+      "difficulty": "hard",
+      "recall": 0.0,
+      "answer_hit": 1.0,
+      "answer": "资料中没有提到 FAISS 的底层实现语言。资料[2]仅提到向量库例如 FAISS 或 Chroma，用于存储向量并通过余弦相似度检索，未涉及编程语言。"
+    },
+    {
+      "question": "text-embedding-3-small 每个 token 具体收费多少？",
+      "type": "negative",
+      "difficulty": "hard",
+      "recall": 0.0,
+      "answer_hit": 1.0,
+      "answer": "资料中没有 text-embedding-3-small 的具体 token 收费金额。[1] 只提到它是云端接口，需要 API Key 且按 token 计费，未给出单价。"
+    },
+    {
+      "question": "这个知识库每天自动更新几次？",
+      "type": "negative",
+      "difficulty": "medium",
+      "recall": 0.0,
+      "answer_hit": 1.0,
+      "answer": "资料中没有关于知识库每天自动更新次数的信息。"
+    },
+    {
+      "question": "模型在 function calling 时会自己执行函数吗？",
+      "type": "trap",
+      "difficulty": "hard",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "不会。模型本身不执行函数，而是输出一个 JSON，说明“想调用哪个工具、传什么参数”；应用程序解析这个 JSON，真正执行函数，再把结果回传给模型，模型基于结果继续推理或生成最终回答[1]。"
+    },
+    {
+      "question": "余弦相似度会受文本长短影响吗？",
+      "type": "trap",
+      "difficulty": "medium",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "余弦相似度不受文本长短影响。余弦相似度只看向量方向、不看长度，因此一段 10 字的短句和一段 200 字的长文，只要主题一致，余弦相似度也可以很高，这也是它能做语义检索的原因；但如果两个向量都是零向量，余弦相似度无定义，实现时要避免除零 [1]。"
+    },
+    {
+      "question": "两个零向量的余弦相似度有定义吗？",
+      "type": "trap",
+      "difficulty": "hard",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "两个零向量的余弦相似度无定义，实现时要避免除零。[1]"
+    },
+    {
+      "question": "工具返回结果太长时，应该原样全部传回模型吗？",
+      "type": "trap",
+      "difficulty": "hard",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "不应该原样全部传回。工具返回过长时，结果超过上下文窗口会挤掉对话历史，需要截断或摘要后再回传[1]。"
+    },
+    {
+      "question": "description 只写「查天气工具」这样够具体吗？",
+      "type": "trap",
+      "difficulty": "medium",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "不够具体。资料[1]明确指出，工具的 description 是模型判断\"什么时候用这个工具\"的唯一依据，写得越具体越好，并直接以\"查天气工具\"作为反例；正例是\"查询指定城市未来 7 天的天气预报，输入城市名和日期，返回温度、天气状况和降水概率\"。资料[3]也指出，工具描述太模糊会导致模型该调用工具却直接编答案。"
+    },
+    {
+      "question": "索引和查询用不同 embedding 模型，结果只是稍微变差吗？",
+      "type": "trap",
+      "difficulty": "hard",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "不是。资料[1]明确指出：索引和查询必须用同一个 Embedding 模型，否则向量空间不一致，检索结果会完全失效。"
+    },
+    {
+      "question": "语义相近的文本，它们的向量距离会怎样？",
+      "type": "synonym",
+      "difficulty": "medium",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "语义相近的文本，向量在空间中的距离也近[1]。"
+    },
+    {
+      "question": "嵌入模型选型时要看自己的什么？",
+      "type": "synonym",
+      "difficulty": "medium",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "嵌入模型选型时，除了用 MTEB 榜单看整体排名，更重要的是**在自己的评测集上测**——通用榜单高的模型，在你的领域数据上不一定最好[2]。"
+    },
+    {
+      "question": "文档切块时 overlap 是为了防止什么？",
+      "type": "synonym",
+      "difficulty": "medium",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "文档切块时保留 overlap（重叠）是为了避免句子被切断导致语义丢失[1]。"
+    },
+    {
+      "question": "短期记忆主要受什么限制？",
+      "type": "detail",
+      "difficulty": "medium",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "短期记忆是对话历史，直接拼进 prompt，但受上下文窗口限制，长对话要压缩或只保留最近 N 轮。[1]"
+    },
+    {
+      "question": "为什么要记录工具调用的结果？",
+      "type": "detail",
+      "difficulty": "medium",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "记录工具调用结果是为了方便调试“模型为什么做了这个决定”[1]。"
+    },
+    {
+      "question": "BGE 是由哪家机构开发的？",
+      "type": "detail",
+      "difficulty": "medium",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "BGE 由智源（智源研究院）开发，中文效果好，可本地部署，适合数据不能出内网的场景。[1]"
+    },
+    {
+      "question": "十亿级 chunk 需要考虑什么处理？",
+      "type": "detail",
+      "difficulty": "hard",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "十亿级 chunk 才需要考虑降维（如 PCA 或 Matryoshka）[3]。"
+    },
+    {
+      "question": "RAG 能缓解模型的知识截止和什么问题？",
+      "type": "detail",
+      "difficulty": "easy",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "RAG 能缓解模型的知识截止和幻觉问题（来源[1]）。"
+    },
+    {
+      "question": "本地哈希 embedding 适合正式生产环境吗？",
+      "type": "reasoning",
+      "difficulty": "medium",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "不适合。本地哈希 embedding 速度最快、零依赖，但只做字符级切分，无法理解同义词（如“overlap”和“重叠”会被当成完全不相关的两个词），适合快速验证流程，不适合正式效果[1]。"
+    },
+    {
+      "question": "通用榜单排名高，在自己的领域数据上就一定最好吗？",
+      "type": "reasoning",
+      "difficulty": "hard",
+      "recall": 1.0,
+      "answer_hit": 1.0,
+      "answer": "不一定。资料[1]指出，选择时用 MTEB 榜单看整体排名，但更重要的是在自己的评测集上测——通用榜单高的模型，在你的领域数据上不一定最好。"
+    }
+  ]
+}
