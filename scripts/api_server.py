@@ -9,14 +9,12 @@ from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.agent import Agent, RuleBasedMockLLM
+from src.agent import Agent, RuleBasedMockLLM, chunk_text
 
 
 def chunk_answer(text, size=3):
-    """把答案切成小块用于 SSE 推送；拼接后与原文本完全一致。"""
-    if size < 1:
-        size = 1
-    return [text[i:i + size] for i in range(0, len(text), size)] or [""]
+    """兼容旧导入；实际切块逻辑与 Agent 流式输出共用。"""
+    return chunk_text(text, size)
 
 
 class AgentHandler(BaseHTTPRequestHandler):
@@ -81,24 +79,24 @@ class AgentHandler(BaseHTTPRequestHandler):
             self._send_json(400, {"error": error})
             return
 
+        if path == "/agent/stream":
+            # 真流式：Agent 逐 token 产出 delta，并在工具调用发生时立即推送轨迹事件。
+            self._start_stream()
+            try:
+                for event in self.server.agent.run_stream(
+                    question,
+                    stream_chunk=self.server.stream_chunk,
+                    stream_delay=self.server.stream_delay,
+                ):
+                    self._sse_event(event["event"], event["data"])
+            except Exception as exc:
+                self._sse_event("error", {"message": str(exc), "fallback": False})
+            return
+
         try:
             result = self.server.agent.run(question)
         except Exception as exc:
             self._send_json(500, {"error": str(exc)})
-            return
-
-        done_payload = {
-            "trace": result["trace"],
-            "history_turns": len(self.server.agent.history) // 2,
-        }
-
-        if path == "/agent/stream":
-            self._start_stream()
-            for piece in chunk_answer(result["answer"], self.server.stream_chunk):
-                self._sse_event("delta", {"delta": piece})
-                if self.server.stream_delay:
-                    time.sleep(self.server.stream_delay)
-            self._sse_event("done", done_payload)
             return
 
         self._send_json(
@@ -106,7 +104,9 @@ class AgentHandler(BaseHTTPRequestHandler):
             {
                 "answer": result["answer"],
                 "trace": result["trace"],
-                "history_turns": done_payload["history_turns"],
+                "steps": result["steps"],
+                "fallbacks": result["fallbacks"],
+                "history_turns": len(self.server.agent.history) // 2,
             },
         )
 
