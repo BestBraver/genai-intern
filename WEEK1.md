@@ -747,10 +747,10 @@ K=4 是收益饱和点（K=5 无新增）。mock 下 rejection 略降，是因�
 
 ### 第七周逐日清单（Day 37–Day 43）｜生产化地基：可靠性、成本与安全
 
-- [ ] Day 37 周一｜统一配置与环境边界
-  - [ ] `config.py` 增加超时、最大重试、上下文预算、日志级别等运行参数，提供 `validate()` 自检（密钥缺失、索引模式、TOP_K）
-  - [ ] 明确无密钥 / 无索引时的降级路径与告警文案，避免静默错配（延续 Day 29 教训）
-  - [ ] `.env.example` 补齐新增字段（仅空值模板），配置解析补离线单测
+- [x] Day 37 周一｜统一配置与环境边界
+  - [x] `config.py` 增加超时、最大重试、上下文预算、日志级别等运行参数，提供 `validate()` 自检（密钥缺失、索引模式、TOP_K）
+  - [x] 明确无密钥 / 无索引时的降级路径与告警文案，避免静默错配（延续 Day 29 教训）
+  - [x] `.env.example` 补齐新增字段（仅空值模板），配置解析补离线单测
   - 完成判定：删掉 `.env` 时服务能明确提示降级，全量测试通过
 - [ ] Day 38 周二｜超时、重试与错误分类
   - [ ] `llm.py` / `embeddings.py` 接入统一超时与指数退避，仅对 429/5xx/网络超时重试，4xx 参数错误立即失败
@@ -912,3 +912,12 @@ K=4 是收益饱和点（K=5 无新增）。mock 下 rejection 略降，是因�
 - [ ] Day 79–84｜机动冲刺缓冲（不排硬任务）
   - [ ] 按实际面试反馈滚动补强、补做欠账、持续投递
   - 完成判定：12 周主线与 CV 副线全部收口
+
+## Day 37 记录（2026-12-31）｜统一配置与环境边界
+
+- **新增运行参数**（`config.py`）：`API_TIMEOUT_SEC=120`、`EMBED_TIMEOUT_SEC=60`、`MAX_RETRIES=2`、`RETRY_BASE_DELAY_SEC=0.5`、`LOG_LEVEL=INFO`、`AGENT_MAX_STEPS=5`、`AGENT_MAX_HISTORY_TURNS=6`、`AGENT_CONTEXT_TOKEN_BUDGET=6000`。默认值与现有 `llm.py` / `embeddings.py` / `agent.py` 的实际行为严格对齐，本日只建立统一入口，Day 38 再把超时与重试接入请求层。
+- **纯函数解析 `parse_env(env)`**：非法整数/浮点/枚举值不导致 import 崩溃，而是回退默认值并返回告警（如 `API_TIMEOUT_SEC='abc'`、`MAX_RETRIES=-1`、`LOG_LEVEL='LOUD'`）。`.env.example` 补齐 8 个空值模板字段，不写入真实密钥。
+- **启动自检 `validate(env, root)`**：返回 `mode` 三态——`live`（真实链路）、`mock`（无密钥的正常离线降级）、`degraded`（配置错误需修复）；同时检查凭据、`LOCAL_EMBED_MODE` 合法性、`TOP_K`/`CHUNK_SIZE`/`CHUNK_OVERLAP`/`EVIDENCE_GATE_THRESHOLD`、新增参数范围，以及**索引 `embed_mode` 与当前模式是否一致**（延续 Day 29 的 2048 维 api query 搜 256 维 bigram 索引的静默错配教训）。纯函数，不发网络请求、不打印密钥内容、不修改全局状态；默认读模块常量以便 `patch.multiple` 隔离测试。
+- **显式降级文案 `format_report()` + 服务启动打印**：`scripts/api_server.py` 启动时输出当前模式、chat/embed 降级说明与索引状态。在隔离临时目录（无 `.env`、无索引）实测输出 `mode=mock | chat: 规则 mock | embed: 本地 bigram 向量` 与 `索引缺失 → 运行 python scripts/build_index.py`；真实项目目录输出 `mode=live | deepseek-chat / embedding-3 | index_api.json embed_mode=api 一致`。
+- **测试**：新增 `tests/test_config_validation.py` 10 个离线单测，覆盖默认值、非法值回退、无密钥降级、真实链路、api 模式缺凭据、索引模式错配、旧索引无元数据向后兼容、非法参数、纯函数性与报告格式；全量 **119/119 通过（8.6s）**。
+- **面试话术**：「生产化配置的第一件事不是加功能，而是消除静默故障。」把状态显式分成 `live` / `mock` / `degraded` 三层，才能区分「故意离线降级」和「配置错了但还在跑」——后者正是 Day 29 索引维度错配最难排查的原因。自检放在启动阶段、用纯函数实现，既能给出人类可读的降级提示，也能进 CI 做配置门禁，且不依赖网络或真实密钥。
