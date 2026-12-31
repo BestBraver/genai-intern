@@ -3,6 +3,20 @@
 按逐日迭代记录项目变更，格式参考 [Keep a Changelog](https://keepachangelog.com/)。
 学习过程记录见 `WEEK1.md`，项目总览见 `README.md`。
 
+## [Day 37] - 2026-12-31 — 统一配置与环境边界：参数入口、启动自检与显式降级
+
+### Added
+- `config.py`：新增 8 个运行参数（`API_TIMEOUT_SEC` / `EMBED_TIMEOUT_SEC` / `MAX_RETRIES` / `RETRY_BASE_DELAY_SEC` / `LOG_LEVEL` / `AGENT_MAX_STEPS` / `AGENT_MAX_HISTORY_TURNS` / `AGENT_CONTEXT_TOKEN_BUDGET`），默认值与现有实现一致；新增纯函数 `parse_env()` 做非法值回退与告警。
+- `config.validate(env, root)`：三态自检 `live` / `mock` / `degraded`，检查凭据、索引模式一致性、TOP_K 与切分参数、新增参数范围；`format_report()` 输出可读启动日志。
+- `.env.example`：补齐新增字段空值模板。
+- `tests/test_config_validation.py`：10 个离线单测，全部隔离真实 `.env` 与真实索引。
+
+### Changed
+- `scripts/api_server.py`：启动时打印 `config.format_report()`，无密钥 / 无索引时明确提示降级路径与重建命令。
+
+### Notes
+- 全量测试 **119/119 通过**；隔离目录模拟无 `.env` 确认输出 `mode=mock` 与构建提示，真实目录输出 `mode=live` 且索引模式一致。新增参数本日仅建入口，Day 38 接入请求层超时与重试。
+
 ## [Day 33] - 2026-12-24 — W6 周报与 GitHub 同步
 
 ### Added
