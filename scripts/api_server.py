@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import config
 from src.agent import Agent, RuleBasedMockLLM, chunk_text
 
 
@@ -147,6 +148,7 @@ def main():
         args.host, args.port, args.mock, args.history_limit,
         args.stream_chunk, args.stream_delay,
     )
+    print(config.format_report())
     print(f"Agent API: http://{args.host}:{args.port}/agent")
     print(f"SSE 流式:  http://{args.host}:{args.port}/agent/stream")
     print("GET /health | GET /memory | POST /agent {\"question\": \"...\"}")
