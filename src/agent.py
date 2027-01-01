@@ -5,6 +5,7 @@ import time
 
 import config
 from . import llm
+from .cache import get_default_cache
 from .retry import error_metadata
 from .tools import build_default_registry
 
@@ -244,6 +245,13 @@ class Agent:
                 entry["status_code"] = result["status_code"]
         return entry
 
+    @staticmethod
+    def _attach_cache_status(entry, cache_status):
+        entry["cache_hit"] = bool(cache_status and cache_status.get("hit"))
+        if cache_status:
+            entry["cache"] = dict(cache_status)
+        return entry
+
     def _memory_summary(self):
         text = json.dumps(self.tools.memory, ensure_ascii=False)
         return text if len(text) <= 800 else text[:800] + "...(已截断)"
@@ -264,6 +272,7 @@ class Agent:
             "history_turns": len(self.history) // 2,
             "memory": dict(self.tools.memory),
             "last_trace": list(self.trace),
+            "cache": get_default_cache().stats(),
         }
 
     def clear(self):
@@ -307,6 +316,7 @@ class Agent:
             if native_stream:
                 yield {"event": "tool_call", "data": {"step": step, "tool": name, "arguments": arguments}}
             result = self.tools.call(name, arguments)
+            cache_status = getattr(self.tools, "last_cache_status", None)
             messages.append(
                 {
                     "role": "tool",
@@ -314,7 +324,9 @@ class Agent:
                     "content": json.dumps(result, ensure_ascii=False),
                 }
             )
-            self.trace.append(self._trace_entry(step, name, arguments, result))
+            entry = self._trace_entry(step, name, arguments, result)
+            self._attach_cache_status(entry, cache_status)
+            self.trace.append(entry)
             if native_stream:
                 yield {"event": "tool_result", "data": {"step": step, "tool": name, "result": result}}
 
@@ -378,6 +390,7 @@ class Agent:
                     "steps": len(self.trace),
                     "fallbacks": self.fallbacks,
                     "errors": list(self.errors),
+                    "cache_hits": sum(1 for t in self.trace if t.get("cache_hit")),
                     "history_turns": len(self.history) // 2,
                 },
             }
@@ -411,6 +424,7 @@ class Agent:
                     name = parsed["tool"]
                     arguments = parsed.get("arguments") or {}
                     result = self.tools.call(name, arguments)
+                    cache_status = getattr(self.tools, "last_cache_status", None)
                     messages.append({"role": "assistant", "content": message.get("content", "")})
                     messages.append(
                         {
@@ -421,7 +435,9 @@ class Agent:
                             ),
                         }
                     )
-                    self.trace.append(self._trace_entry(step, name, arguments, result))
+                    entry = self._trace_entry(step, name, arguments, result)
+                    self._attach_cache_status(entry, cache_status)
+                    self.trace.append(entry)
                     continue
 
                 final = parsed.get("final") if isinstance(parsed, dict) and "final" in parsed else message.get("content", "")
@@ -449,4 +465,5 @@ class Agent:
             "steps": final["steps"],
             "fallbacks": final["fallbacks"],
             "errors": final["errors"],
+            "cache_hits": final["cache_hits"],
         }
