@@ -4,6 +4,8 @@ import math
 import urllib.request
 
 import config
+from .observability import observe
+from .retry import open_with_retry
 from .utils import tokenize
 
 DIM = 256
@@ -27,8 +29,14 @@ def _api_embedding(texts):
         headers={"Content-Type": "application/json", "Authorization": "Bearer " + config.EMBED_KEY},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+    with observe("embed", count=len(texts)) as ev:
+        resp = open_with_retry(req, timeout=config.EMBED_TIMEOUT_SEC, label="向量 API")
+        ev["attempts"] = getattr(resp, "_retry_attempts", 1)
+        try:
+            data = json.loads(resp.read().decode("utf-8"))
+        finally:
+            resp.close()
+        ev["usage"] = data.get("usage") or {}
     return [item["embedding"] for item in sorted(data["data"], key=lambda x: x["index"])]
 
 
