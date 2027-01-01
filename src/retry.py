@@ -3,6 +3,7 @@
 只重试 429/5xx 与网络超时/连接错误；4xx 参数错误与额度耗尽（402 / quota exceeded）
 立即失败，避免把确定性错误拖成多次付费请求或长时间等待。
 """
+import re
 import socket
 import time
 import urllib.error
@@ -40,6 +41,22 @@ def _http_error_body(exc):
         return exc.read().decode("utf-8", errors="replace")[:500]
     except Exception:
         return ""
+
+
+def error_metadata(exc=None):
+    """从异常提取可追溯的错误分类与尝试次数，供工具结果与 Agent trace 使用。
+
+    ApiError 带精确分类/尝试次数/状态码；普通异常按默认 fatal、1 次处理，
+    兼容旧式带 [retryable] / [budget] / [fatal] 前缀的 RuntimeError 文案。
+    """
+    if isinstance(exc, ApiError):
+        meta = {"error_class": exc.error_class, "attempts": exc.attempts}
+        if exc.status_code is not None:
+            meta["status_code"] = exc.status_code
+        return meta
+    text = str(exc or "")
+    match = re.match(r"^\[(retryable|budget|fatal)\]", text)
+    return {"error_class": match.group(1) if match else "fatal", "attempts": 1}
 
 
 def backoff_delay(base_delay, attempt):
