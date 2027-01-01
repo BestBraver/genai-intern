@@ -5,6 +5,7 @@ import time
 
 import config
 from . import llm
+from .retry import error_metadata
 from .tools import build_default_registry
 
 AGENT_SYSTEM_PROMPT = """你是一个可以使用工具的助手。
@@ -228,7 +229,20 @@ class Agent:
         self.kb_scope = config.AGENT_KB_SCOPE if kb_scope is None else kb_scope
         self.history = []
         self.trace = []
+        self.errors = []
         self.fallbacks = 0
+
+    def _trace_entry(self, step, tool, arguments, result):
+        """工具调用轨迹条目；失败时把 error_class / attempts 提到 trace 顶层便于审计。"""
+        entry = {"step": step, "tool": tool, "arguments": arguments, "result": result}
+        if isinstance(result, dict) and "error" in result:
+            meta = error_metadata()
+            meta["error_class"] = result.get("error_class", meta["error_class"])
+            meta["attempts"] = result.get("attempts", meta["attempts"])
+            entry.update(meta)
+            if result.get("status_code") is not None:
+                entry["status_code"] = result["status_code"]
+        return entry
 
     def _memory_summary(self):
         text = json.dumps(self.tools.memory, ensure_ascii=False)
@@ -255,6 +269,7 @@ class Agent:
     def clear(self):
         self.history = []
         self.trace = []
+        self.errors = []
         self.tools.memory.clear()
 
     def _stream_llm(self, messages):
@@ -272,7 +287,7 @@ class Agent:
             # 网络不通时仍然能离线演示 Agent 循环；计数供评测识别「假成功」。
             self.fallbacks += 1
             print(f"[warn] LLM API failed, fallback to rule mock: {exc}")
-            yield ("error", {"message": str(exc), "fallback": True})
+            yield ("error", {"message": str(exc), "fallback": True, **error_metadata(exc)})
             yield ("mock_message", RuleBasedMockLLM()(messages, tools=tools, temperature=0))
 
     def _emit_answer(self, text, stream_chunk, stream_delay):
@@ -299,9 +314,7 @@ class Agent:
                     "content": json.dumps(result, ensure_ascii=False),
                 }
             )
-            self.trace.append(
-                {"step": step, "tool": name, "arguments": arguments, "result": result}
-            )
+            self.trace.append(self._trace_entry(step, name, arguments, result))
             if native_stream:
                 yield {"event": "tool_result", "data": {"step": step, "tool": name, "result": result}}
 
@@ -323,6 +336,10 @@ class Agent:
             lines.append(f"- {item['tool']}({args}) → {desc}")
         if self.tools.memory:
             lines.append("已写入短期记忆：" + json.dumps(self.tools.memory, ensure_ascii=False)[:200])
+        err_classes = [item.get("error_class") for item in self.trace if item.get("error_class")]
+        if err_classes:
+            counts = ", ".join(f"{c} x{err_classes.count(c)}" for c in dict.fromkeys(err_classes))
+            lines.append("失败分类：" + counts)
         lines.append("可提高 max_steps 或拆分子任务后重试。")
         return "\n".join(lines)
 
@@ -344,6 +361,7 @@ class Agent:
         run() 消费同一生成器的 done 事件，确保同步与流式答案严格一致。
         """
         self.trace = []
+        self.errors = []
         self.fallbacks = 0
         native_stream = self.llm_client is None and bool(config.API_KEY)
         messages = [self._system_message()]
@@ -359,6 +377,7 @@ class Agent:
                     "trace": list(self.trace),
                     "steps": len(self.trace),
                     "fallbacks": self.fallbacks,
+                    "errors": list(self.errors),
                     "history_turns": len(self.history) // 2,
                 },
             }
@@ -374,6 +393,7 @@ class Agent:
                 elif kind == "tool_calls":
                     yield from self._execute_tool_calls(value, step, messages, native_stream)
                 elif kind == "error":
+                    self.errors.append({"step": step, "source": "llm", **value})
                     yield {"event": "error", "data": value}
                 elif kind == "mock_message":
                     mock_message = value
@@ -401,7 +421,7 @@ class Agent:
                             ),
                         }
                     )
-                    self.trace.append({"step": step, "tool": name, "arguments": arguments, "result": result})
+                    self.trace.append(self._trace_entry(step, name, arguments, result))
                     continue
 
                 final = parsed.get("final") if isinstance(parsed, dict) and "final" in parsed else message.get("content", "")
@@ -428,4 +448,5 @@ class Agent:
             "trace": final["trace"],
             "steps": final["steps"],
             "fallbacks": final["fallbacks"],
+            "errors": final["errors"],
         }
