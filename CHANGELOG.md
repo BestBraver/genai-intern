@@ -3,6 +3,20 @@
 按逐日迭代记录项目变更，格式参考 [Keep a Changelog](https://keepachangelog.com/)。
 学习过程记录见 `WEEK1.md`，项目总览见 `README.md`。
 
+## [Day 38 下半段] - 2027-01-01 — 错误分类透传进 Agent trace
+
+### Added
+- `src/retry.py` 新增 `error_metadata(exc)`：统一提取 `error_class` / `attempts` / `status_code`，兼容普通异常与旧式 `[class]` 前缀文案。
+- `tests/test_error_trace.py`：7 个离线故障注入单测，覆盖工具、Agent trace、SSE 与 HTTP API 的分类透传。
+
+### Changed
+- `src/tools.py`：`_error_result()` 与 `ToolRegistry.call()` 给所有工具错误附分类，`knowledge_search` 透传 `ApiError` 元数据，裸错误字典补默认 `fatal` / 1。
+- `src/agent.py`：`_trace_entry()` 把失败分类提到 trace 顶层；LLM 失败事件与 `errors` 字段带分类与尝试次数；`max_steps` 截断摘要显示失败分类统计。
+- `scripts/api_server.py`：`/agent` 返回 `errors`，SSE 兜底 `error` 事件带分类元数据。
+
+### Notes
+- 全量测试 **130 → 137/137 通过**；真实链路冒烟 `validate=live`、`Agent.run` 正常、工具除零错误分类为 `fatal / attempts=1`。
+
 ## [Day 38 上半段] - 2027-01-01 — 统一超时、错误分类与指数退避重试
 
 ### Added
