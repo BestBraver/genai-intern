@@ -752,10 +752,10 @@ K=4 是收益饱和点（K=5 无新增）。mock 下 rejection 略降，是因�
   - [x] 明确无密钥 / 无索引时的降级路径与告警文案，避免静默错配（延续 Day 29 教训）
   - [x] `.env.example` 补齐新增字段（仅空值模板），配置解析补离线单测
   - 完成判定：删掉 `.env` 时服务能明确提示降级，全量测试通过
-- [ ] Day 38 周二｜超时、重试与错误分类
+- [x] Day 38 周二｜超时、重试与错误分类
   - [x] `llm.py` / `embeddings.py` 接入统一超时与指数退避，仅对 429/5xx/网络超时重试，4xx 参数错误立即失败
   - [x] 错误归一化为「可重试 / 不可重试 / 预算超限」三类（`ApiError.error_class` 与 `[class]` 前缀）
-  - [ ] Agent trace 里记录错误分类（Day 38 下半段）
+  - [x] Agent trace 里记录错误分类（Day 38 下半段）
   - [x] 用 mock 注入故障做离线单测，不消耗真实密钥
   - 完成判定：故障注入下不无限重试、错误信息可追溯
 - [ ] Day 39 周三｜缓存层（检索 + 生成）
@@ -931,3 +931,13 @@ K=4 是收益饱和点（K=5 无新增）。mock 下 rejection 略降，是因�
 - **兼容性处理**：`open_with_retry` 返回已进入上下文的响应对象，调用方显式 `close()`，兼容真实 `HTTPResponse` 与既有测试中 `urlopen().__enter__().read()` 的 mock 形式。
 - **验证**：新增 `tests/test_retry.py` 11 个离线单测，注入 sleep 与 mock urlopen，覆盖状态分类、退避序列、429 耗尽、4xx/budget 零重试、网络超时重试、chat/stream/embed 接入与观测 attempts；全量 **130/130 通过（7.0s）**。真实链路冒烟：`validate=live`、`chat → OK`、`embed dim=2048`。
 - **面试话术**：「重试不是越多越好，关键是分清哪些错误值得重试。」429/5xx/网络抖动有恢复可能，指数退避能削峰；而 400 参数错误、401 鉴权失败、402 额度耗尽重试多少次都不会成功，只会放大延迟与账单。流式接口还要额外保证「首包前可重试、首包后不重试」，否则客户端会收到重复的 token 流。
+
+## Day 38 下半段记录（2027-01-01）｜错误分类透传进 Agent trace
+
+- **问题**：上半段 `ApiError` 只活到请求层；`knowledge_search` 与 `ToolRegistry.call` 把异常拍成纯字符串 `{"error": "..."}`，`Agent.trace` 里只剩一句报错文案，事后无法判断是「可重试的 429/503」还是「额度耗尽」还是「参数写错」，也无法知道实际重试了几次。
+- **`error_metadata(exc)`（`src/retry.py`）**：从 `ApiError` 提取 `error_class` / `attempts` / `status_code`，普通异常默认 `fatal` + 1 次，兼容旧式 `[retryable]` / `[budget]` / `[fatal]` 前缀文案。
+- **工具边界保真（`src/tools.py`）**：`_error_result()` 统一给工具错误附分类；`knowledge_search` 捕获的 `ApiError` 原样透传；`ToolRegistry.call` 覆盖未注册工具、参数非对象、TypeError、执行异常，并对自定义工具返回的裸 `{"error": ...}` 补默认分类。
+- **Agent trace 顶层可审计（`src/agent.py`）**：`_trace_entry()` 在工具失败时把 `error_class` / `attempts` / `status_code` 提到 trace 条目顶层（原生 function calling 与 JSON 文本两条路径共用）；LLM API 失败时 SSE `error` 事件带同样字段，并写入 `agent.errors` 与 `done.errors` / `run()["errors"]`；`max_steps` 截断摘要新增「失败分类：retryable x1」行，便于审计与续跑。
+- **HTTP API 对齐（`scripts/api_server.py`）**：`/agent` 返回 `errors` 字段，SSE 兜底 `error` 事件也带分类元数据。
+- **验证**：新增 `tests/test_error_trace.py` 7 个离线故障注入单测，覆盖元数据提取、工具全错误路径、知识检索分类透传、JSON/原生两条工具路径、LLM 失败 fallback 事件、HTTP API 与截断摘要；全量 **137/137 通过（8.5s）**。真实链路冒烟：`validate=live`、`Agent.run('计算 12*(3+4)') → 84`、`calculator(1/0) → fatal / attempts=1`。
+- **面试话术**：「可观测性不是把异常打印出来，而是让错误在每一层都保留结构化上下文。」请求层分类、工具层拍成字符串、trace 只剩文案，是常见的元数据丢失链；把 `error_class` / `attempts` 一路透传到 trace 顶层，才能区分「该重试」与「该修参数/该停」，并直接支撑告警分级和成本归因。
