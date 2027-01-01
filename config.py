@@ -53,11 +53,18 @@ _INT_SPECS = (
     ("AGENT_MAX_STEPS", 5, 1, 20),
     ("AGENT_MAX_HISTORY_TURNS", 6, 0, 50),
     ("AGENT_CONTEXT_TOKEN_BUDGET", 6000, 256, 200000),
+    ("CACHE_MAX_SIZE", 256, 1, 10000),
+    ("CACHE_TTL_SEC", 300, 0, 86400),
 )
 _FLOAT_SPECS = (
     ("RETRY_BASE_DELAY_SEC", 0.5, 0.0, 30.0),
 )
+_BOOL_SPECS = (
+    ("CACHE_ENABLED", True),
+)
 _LOG_LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
+_BOOL_TRUE = frozenset({"1", "true", "yes", "on"})
+_BOOL_FALSE = frozenset({"0", "false", "no", "off"})
 
 
 def parse_env(env: dict | None = None) -> tuple[dict, list[str]]:
@@ -90,6 +97,19 @@ def parse_env(env: dict | None = None) -> tuple[dict, list[str]]:
             values[name] = default
         else:
             values[name] = value
+    for name, default in _BOOL_SPECS:
+        raw = source.get(name)
+        if raw is None or str(raw).strip() == "":
+            values[name] = default
+            continue
+        norm = str(raw).strip().lower()
+        if norm in _BOOL_TRUE:
+            values[name] = True
+        elif norm in _BOOL_FALSE:
+            values[name] = False
+        else:
+            warnings.append(f"{name}={raw!r} 不是合法布尔值，已回退默认值 {default}")
+            values[name] = default
     raw_level = str(source.get("LOG_LEVEL") or "INFO").upper()
     if raw_level in _LOG_LEVELS:
         values["LOG_LEVEL"] = raw_level
@@ -107,6 +127,9 @@ AGENT_MAX_STEPS = _PARSED["AGENT_MAX_STEPS"]
 AGENT_MAX_HISTORY_TURNS = _PARSED["AGENT_MAX_HISTORY_TURNS"]
 AGENT_CONTEXT_TOKEN_BUDGET = _PARSED["AGENT_CONTEXT_TOKEN_BUDGET"]
 RETRY_BASE_DELAY_SEC = _PARSED["RETRY_BASE_DELAY_SEC"]
+CACHE_ENABLED = _PARSED["CACHE_ENABLED"]
+CACHE_MAX_SIZE = _PARSED["CACHE_MAX_SIZE"]
+CACHE_TTL_SEC = _PARSED["CACHE_TTL_SEC"]
 LOG_LEVEL = _PARSED["LOG_LEVEL"]
 
 DATA_DIR = ROOT / "data"
@@ -138,7 +161,8 @@ _CONFIG_KEYS = (
     "VECTOR_BACKEND", "LOCAL_EMBED_MODE", "CHUNK_SIZE", "CHUNK_OVERLAP", "TOP_K",
     "EVIDENCE_GATE_THRESHOLD", "API_TIMEOUT_SEC", "EMBED_TIMEOUT_SEC", "MAX_RETRIES",
     "AGENT_MAX_STEPS", "AGENT_MAX_HISTORY_TURNS", "AGENT_CONTEXT_TOKEN_BUDGET",
-    "RETRY_BASE_DELAY_SEC", "LOG_LEVEL",
+    "RETRY_BASE_DELAY_SEC", "CACHE_ENABLED", "CACHE_MAX_SIZE", "CACHE_TTL_SEC",
+    "LOG_LEVEL",
 )
 
 
@@ -201,6 +225,8 @@ def validate(env=None, root=None) -> dict:
             issues.append(f"{name}={value!r} 超出范围 [{minimum}, {maximum}]")
     if snap["LOG_LEVEL"] not in _LOG_LEVELS:
         issues.append(f"LOG_LEVEL={snap['LOG_LEVEL']!r} 非法")
+    if not isinstance(snap["CACHE_ENABLED"], bool):
+        issues.append(f"CACHE_ENABLED={snap['CACHE_ENABLED']!r} 不是布尔值")
 
     chat_ready = bool(snap["API_KEY"])
     chat = {
