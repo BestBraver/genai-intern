@@ -3,6 +3,17 @@
 按逐日迭代记录项目变更，格式参考 [Keep a Changelog](https://keepachangelog.com/)。
 学习过程记录见 `WEEK1.md`，项目总览见 `README.md`。
 
+## [Day 39 下半段] - 2027-01-01 — 21 题冷/热缓存链路对照与索引失效验证
+
+### Added
+- `scripts/evaluate_cache_live.py`：复用 Day 32 的 21 题集做冷/热双链路对照，输出延迟、API 调用、token、命中率、答案逐字一致与语义 hit 稳定率，并在临时索引副本上验证索引变更失效；`data/eval/cache_live_report.json` 记录完整结果。
+- `tests/test_cache.py` 新增冷/热指标纯函数单测（收益量化与逐字/语义一致性分离）。
+
+### Notes
+- 固定 RAG：冷 1.007s / 37 API → 热 0.001s / 0 API，21/21 全命中、1007x 加速、答案逐字一致 1.000；冷刷 hit 0.524 与 Day 32 基线一致。
+- Agent：冷 1.988s / 55 API → 热 1.653s / 46 API，节省 9 次 embed（16.4%）、1.20x 加速；9/21 题命中工具缓存，hit 稳定率 1.000，但逐字一致率 0.333（模型采样波动）；chat 调用数不变。
+- 索引失效验证 `passed=true`；全量离线测试 **146 → 147/147 通过**。
+
 ## [Day 39 上半段] - 2027-01-01 — TTL + LRU 缓存层跑通
 
 ### Added
