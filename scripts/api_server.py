@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import config
 from src.agent import Agent, RuleBasedMockLLM, chunk_text
+from src.retry import error_metadata
 
 
 def chunk_answer(text, size=3):
@@ -91,7 +92,7 @@ class AgentHandler(BaseHTTPRequestHandler):
                 ):
                     self._sse_event(event["event"], event["data"])
             except Exception as exc:
-                self._sse_event("error", {"message": str(exc), "fallback": False})
+                self._sse_event("error", {"message": str(exc), "fallback": False, **error_metadata(exc)})
             return
 
         try:
@@ -107,6 +108,7 @@ class AgentHandler(BaseHTTPRequestHandler):
                 "trace": result["trace"],
                 "steps": result["steps"],
                 "fallbacks": result["fallbacks"],
+                "errors": result["errors"],
                 "history_turns": len(self.server.agent.history) // 2,
             },
         )
