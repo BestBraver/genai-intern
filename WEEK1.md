@@ -759,9 +759,9 @@ K=4 是收益饱和点（K=5 无新增）。mock 下 rejection 略降，是因�
   - [x] 用 mock 注入故障做离线单测，不消耗真实密钥
   - 完成判定：故障注入下不无限重试、错误信息可追溯
 - [ ] Day 39 周三｜缓存层（检索 + 生成）
-  - [ ] 实现 TTL + LRU 缓存，key 由 query、索引指纹、模型与参数共同决定
-  - [ ] 明确拒答结果也缓存、索引版本变更自动失效；缓存命中写进 trace
-  - [ ] 复用 Day 32 的 21 题集做冷/热链路对照，量化命中率与延迟收益
+  - [x] 实现 TTL + LRU 缓存，key 由 query、索引指纹、模型与参数共同决定
+  - [x] 明确拒答结果也缓存、索引版本变更自动失效；缓存命中写进 trace
+  - [ ] 复用 Day 32 的 21 题集做冷/热链路对照，量化命中率与延迟收益（Day 39 下半段）
   - 完成判定：同题二刷延迟显著下降且答案一致，索引重建后不返回旧结果
 - [ ] Day 40 周四｜上下文裁剪与 token 预算
   - [ ] 对 Agent 的 history 与工具输出做预算控制：保留最近 N 轮、旧轮摘要、长工具结果截断
@@ -941,3 +941,12 @@ K=4 是收益饱和点（K=5 无新增）。mock 下 rejection 略降，是因�
 - **HTTP API 对齐（`scripts/api_server.py`）**：`/agent` 返回 `errors` 字段，SSE 兜底 `error` 事件也带分类元数据。
 - **验证**：新增 `tests/test_error_trace.py` 7 个离线故障注入单测，覆盖元数据提取、工具全错误路径、知识检索分类透传、JSON/原生两条工具路径、LLM 失败 fallback 事件、HTTP API 与截断摘要；全量 **137/137 通过（8.5s）**。真实链路冒烟：`validate=live`、`Agent.run('计算 12*(3+4)') → 84`、`calculator(1/0) → fatal / attempts=1`。
 - **面试话术**：「可观测性不是把异常打印出来，而是让错误在每一层都保留结构化上下文。」请求层分类、工具层拍成字符串、trace 只剩文案，是常见的元数据丢失链；把 `error_class` / `attempts` 一路透传到 trace 顶层，才能区分「该重试」与「该修参数/该停」，并直接支撑告警分级和成本归因。
+
+## Day 39 上半段记录（2027-01-01）｜TTL + LRU 缓存层跑通
+
+- **新增 `src/cache.py`**：`TTLLRUCache` 用 `OrderedDict` 实现 TTL + LRU，`clock` 可注入便于离线模拟时间流逝；提供 `lookup`（返回 hit / value / hits、age_sec、ttl_remaining_sec）、`set`、`delete`、`clear`、`stats`（hits/misses/hit_rate/evictions/expirations）。`cache_key()` 用 canonical JSON + sha256；`index_fingerprint()` 用 `(mtime_ns, ctime_ns, size)` 快路径缓存文件内容哈希，索引重建后指纹变化自动导致 key 失效。
+- **key 维度**：`rag_cache_key` / `tool_cache_key` 覆盖 query 或工具名与参数、索引指纹、`MODEL`、`API_BASE`、`EMBED_MODEL` / `EMBED_BASE`、`LOCAL_EMBED_MODE`、`EVIDENCE_GATE_THRESHOLD`、切分参数与 `TOP_K`；切换模型或重建索引不会返回旧答案。
+- **接入点**：`rag.ask(cache=None)` 使用默认单例，`cache=False` 显式绕过，传自定义 store 时跳过缓存；`ToolRegistry` 对 `knowledge_search` 标记 `cacheable=True`，并暴露 `last_cache_status`；`Agent` 把 `cache_hit` / `cache` 写进 trace 条目、`cache_hits` 写进 `done` 与 `run()`；`scripts/api_server.py` 的 `/health` 返回缓存统计、`/agent` 返回 `cache_hits`。
+- **缓存边界**：拒答结果（空 contexts / `[]`）照常缓存以省掉重复拒答开销；工具返回 `error` 字典不缓存，避免把瞬时 429/503 固化整个 TTL；`config` 新增 `CACHE_ENABLED=True`、`CACHE_MAX_SIZE=256`、`CACHE_TTL_SEC=300` 与 `.env.example` 空值模板，`validate()` 覆盖合法性检查。
+- **验证**：新增 `tests/test_cache.py` 9 个离线单测（TTL 过期、LRU 淘汰、key 敏感度、索引指纹变化、RAG 答案与拒答缓存及失效、工具错误不缓存、Agent trace 命中统计、配置解析），全量 **146/146 通过（9.0s）**。真实链路两遍冒烟：5 道知识库题冷刷 6.18s、热刷 0.00s、答案逐字一致、5/5 命中；Agent 二刷 `knowledge_search` 命中并写入 `trace[0].cache_hit=True`，但模型最终措辞仍有非确定性（缓存只保证工具上下文一致）。
+- **面试话术**：「缓存最容易出错的不是淘汰算法，而是 key 设计和失效边界。」key 必须包含索引内容指纹与模型/参数，否则重建索引或换模型后会静默返回旧答案；同时要区分「可缓存的确定性拒答」与「不可缓存的瞬时错误」，后者一旦进缓存会把一次 429 放大成整个 TTL 的故障。
