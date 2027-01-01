@@ -1,5 +1,6 @@
 import config
 from . import embeddings, llm
+from .cache import rag_cache_key, resolve_cache
 from .chunking import chunk_documents
 from .loaders import load_documents
 from .utils import tokenize
@@ -53,7 +54,21 @@ def build_index(folder=None, save_path=None):
     return store, len(chunks)
 
 
-def ask(question, store=None, top_k=None):
+def ask(question, store=None, top_k=None, cache=None):
+    """固定 RAG 问答；cache=None 走默认 TTL+LRU 缓存，cache=False 显式绕过。
+
+    只在使用默认索引时缓存（传入自定义 store 时跳过），避免测试/临时索引污染全局缓存。
+    拒答结果（contexts 为空）同样缓存；key 含索引指纹与模型参数，重建索引自动失效。
+    """
+    cache_obj = resolve_cache(cache) if store is None else None
+    key = rag_cache_key(question, top_k) if cache_obj is not None else None
+    if cache_obj is not None:
+        hit, value, info = cache_obj.lookup(key)
+        if hit:
+            result = dict(value)
+            result["cache"] = {"hit": True, "layer": "rag", **info}
+            return result
+
     store = store or VectorStore.load(config.active_index_path())
     hits = store.search(embeddings.embed_query(question), top_k)
     contexts = [
@@ -64,4 +79,8 @@ def ask(question, store=None, top_k=None):
     # 保留原始 hits 分数到 gate_scores 便于调试，不进入答案。
     contexts = evidence_gate(question, contexts)
     answer = llm.generate(question, contexts)
-    return {"question": question, "answer": answer, "contexts": contexts}
+    result = {"question": question, "answer": answer, "contexts": contexts}
+    if cache_obj is not None:
+        cache_obj.set(key, result)
+        result["cache"] = {"hit": False, "layer": "rag", "ttl_sec": cache_obj.ttl_sec}
+    return result
