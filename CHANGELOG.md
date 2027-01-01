@@ -3,6 +3,18 @@
 按逐日迭代记录项目变更，格式参考 [Keep a Changelog](https://keepachangelog.com/)。
 学习过程记录见 `WEEK1.md`，项目总览见 `README.md`。
 
+## [Day 38 上半段] - 2027-01-01 — 统一超时、错误分类与指数退避重试
+
+### Added
+- `src/retry.py`：`open_with_retry()` 统一请求层超时与重试；`ApiError` 携带 `error_class`（retryable / fatal / budget）、`attempts`、`status_code`；`classify_http_error()` 与 `backoff_delay()` 纯函数。
+- `tests/test_retry.py`：11 个离线故障注入单测，注入 sleep 与 mock urlopen，不消耗真实密钥。
+
+### Changed
+- `src/llm.py`（`_post_chat` / `_iter_stream_deltas`）与 `src/embeddings.py`（`_api_embedding`）接入统一重试；观测事件新增 `attempts` 字段；流式仅在首包前重试连接建立。
+
+### Notes
+- 全量测试 **119 → 130/130 通过**；真实链路冒烟 `validate=live`、`chat → OK`、`embed dim=2048`。错误分类写入 Agent trace 留待 Day 38 下半段。
+
 ## [Day 37] - 2026-12-31 — 统一配置与环境边界：参数入口、启动自检与显式降级
 
 ### Added
