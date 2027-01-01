@@ -226,5 +226,43 @@ class ConfigCacheParamsTest(unittest.TestCase):
             self.assertEqual(config.validate()["mode"], "degraded")
 
 
+class ColdHotMetricsTest(unittest.TestCase):
+    def test_compare_passes_quantifies_savings_and_answer_stability(self):
+        from scripts.evaluate_cache_live import compare_passes, summarize_pass
+        cold = [
+            {"id": "a", "group": "kb_simple", "answer": "同", "answer_hit": 1, "refused": 0,
+             "cache_hit": 0, "cache_hits": 0, "latency_sec": 2.0, "chat_calls": 1,
+             "embed_calls": 1, "total_api_calls": 2, "api_wait_sec": 1.8,
+             "chat_prompt_tokens": 100, "chat_completion_tokens": 20, "embed_prompt_tokens": 30},
+            {"id": "b", "group": "tool_only", "answer": "旧措辞", "answer_hit": 1, "refused": 0,
+             "cache_hit": 0, "cache_hits": 0, "latency_sec": 4.0, "chat_calls": 1,
+             "embed_calls": 0, "total_api_calls": 1, "api_wait_sec": 3.8,
+             "chat_prompt_tokens": 200, "chat_completion_tokens": 40, "embed_prompt_tokens": 0},
+        ]
+        hot = [
+            {"id": "a", "group": "kb_simple", "answer": "同", "answer_hit": 1, "refused": 0,
+             "cache_hit": 1, "cache_hits": 1, "latency_sec": 0.01, "chat_calls": 0,
+             "embed_calls": 0, "total_api_calls": 0, "api_wait_sec": 0.0,
+             "chat_prompt_tokens": 0, "chat_completion_tokens": 0, "embed_prompt_tokens": 0},
+            {"id": "b", "group": "tool_only", "answer": "新措辞", "answer_hit": 1, "refused": 0,
+             "cache_hit": 0, "cache_hits": 0, "latency_sec": 4.0, "chat_calls": 1,
+             "embed_calls": 0, "total_api_calls": 1, "api_wait_sec": 3.8,
+             "chat_prompt_tokens": 200, "chat_completion_tokens": 40, "embed_prompt_tokens": 0},
+        ]
+        cs = summarize_pass(cold)
+        self.assertEqual(cs["total_api_calls"], 3)
+        self.assertEqual(cs["cache_hit_rate"], 0.0)
+        comp = compare_passes(cold, hot)
+        self.assertEqual(comp["exact_answer_match"], 1)
+        self.assertEqual(comp["exact_answer_match_rate"], 0.5)
+        self.assertEqual(comp["answer_hit_stability_rate"], 1.0)
+        self.assertEqual(comp["api_calls_saved"], 2)
+        self.assertEqual(comp["chat_prompt_tokens_saved"], 100)
+        self.assertEqual(comp["cold"]["cache_hit_rate"], 0.0)
+        self.assertEqual(comp["hot"]["cache_hit_rate"], 0.5)
+        self.assertEqual(len(comp["divergent_examples"]), 1)
+        self.assertEqual(comp["divergent_examples"][0]["id"], "b")
+
+
 if __name__ == "__main__":
     unittest.main()
