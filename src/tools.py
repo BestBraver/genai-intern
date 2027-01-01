@@ -5,6 +5,7 @@ from datetime import datetime
 
 import config
 from . import embeddings
+from .cache import get_default_cache, tool_cache_key
 from .rag import evidence_gate
 from .retry import error_metadata
 from .vectorstore import VectorStore
@@ -78,16 +79,21 @@ def knowledge_search(query, top_k=None):
 
 
 class ToolRegistry:
-    def __init__(self):
+    """cache='default' 使用进程内 TTL+LRU 单例；cache=None 禁用；也可注入实例。"""
+
+    def __init__(self, cache="default"):
         self._tools = {}
         self.memory = {}
+        self.cache = get_default_cache() if cache == "default" else cache
+        self.last_cache_status = None
 
-    def register(self, name, description, parameters, func):
+    def register(self, name, description, parameters, func, cacheable=False):
         self._tools[name] = {
             "name": name,
             "description": description,
             "parameters": parameters,
             "func": func,
+            "cacheable": cacheable,
         }
 
     def list_schemas(self):
@@ -115,11 +121,21 @@ class ToolRegistry:
         ]
 
     def call(self, name, arguments=None):
+        self.last_cache_status = None
         if name not in self._tools:
             return _error_result(f"未注册工具：{name}")
         args = arguments or {}
         if not isinstance(args, dict):
             return _error_result("arguments 必须是对象")
+
+        cacheable = self._tools[name].get("cacheable") and self.cache is not None and config.CACHE_ENABLED
+        key = tool_cache_key(name, args) if cacheable else None
+        if cacheable:
+            hit, value, info = self.cache.lookup(key)
+            if hit:
+                self.last_cache_status = {"hit": True, "tool": name, "key": key, **info}
+                return value
+
         try:
             result = self._tools[name]["func"](**args)
         except TypeError:
@@ -130,12 +146,18 @@ class ToolRegistry:
         if isinstance(result, dict) and "error" in result:
             result.setdefault("error_class", "fatal")
             result.setdefault("attempts", 1)
+            return result  # 瞬时错误不缓存，避免把 429/503 固化到整个 TTL
+        if cacheable:
+            self.cache.set(key, result)
+            self.last_cache_status = {
+                "hit": False, "tool": name, "key": key, "ttl_sec": self.cache.ttl_sec,
+            }
         return result
 
 
-def build_default_registry(memory_store=None):
+def build_default_registry(memory_store=None, cache="default"):
     memory_store = memory_store if memory_store is not None else {}
-    registry = ToolRegistry()
+    registry = ToolRegistry(cache=cache)
     registry.memory = memory_store
 
     registry.register(
@@ -168,6 +190,7 @@ def build_default_registry(memory_store=None):
             "required": ["query"],
         },
         knowledge_search,
+        cacheable=True,
     )
     registry.register(
         "remember",
