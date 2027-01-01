@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import config
 from src.agent import Agent, RuleBasedMockLLM, chunk_text
+from src.cache import get_default_cache
 from src.retry import error_metadata
 
 
@@ -64,7 +65,8 @@ class AgentHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/health":
-            self._send_json(200, {"status": "ok", "agent": True, "stream": True})
+            self._send_json(200, {"status": "ok", "agent": True, "stream": True,
+                                  "cache": get_default_cache().stats()})
         elif path == "/memory":
             self._send_json(200, self.server.agent.state_summary())
         else:
@@ -109,6 +111,7 @@ class AgentHandler(BaseHTTPRequestHandler):
                 "steps": result["steps"],
                 "fallbacks": result["fallbacks"],
                 "errors": result["errors"],
+                "cache_hits": result["cache_hits"],
                 "history_turns": len(self.server.agent.history) // 2,
             },
         )
