@@ -6,7 +6,13 @@ from datetime import datetime
 import config
 from . import embeddings
 from .rag import evidence_gate
+from .retry import error_metadata
 from .vectorstore import VectorStore
+
+
+def _error_result(message, exc=None):
+    """工具错误统一带 error_class / attempts，避免分类在工具边界丢失。"""
+    return {"error": message, **error_metadata(exc)}
 
 _BINOPS = {
     ast.Add: operator.add,
@@ -68,7 +74,7 @@ def knowledge_search(query, top_k=None):
             for c in kept
         ]
     except Exception as exc:
-        return {"error": f"知识库检索失败：{exc}"}
+        return _error_result(f"知识库检索失败：{exc}", exc)
 
 
 class ToolRegistry:
@@ -110,17 +116,21 @@ class ToolRegistry:
 
     def call(self, name, arguments=None):
         if name not in self._tools:
-            return {"error": f"未注册工具：{name}"}
+            return _error_result(f"未注册工具：{name}")
         args = arguments or {}
         if not isinstance(args, dict):
-            return {"error": "arguments 必须是对象"}
+            return _error_result("arguments 必须是对象")
         try:
-            return self._tools[name]["func"](**args)
+            result = self._tools[name]["func"](**args)
         except TypeError:
             expected = list(self._tools[name]["parameters"].get("properties", {}))
-            return {"error": f"参数不匹配：期望 {expected}，收到 {list(args)}"}
+            return _error_result(f"参数不匹配：期望 {expected}，收到 {list(args)}")
         except Exception as exc:
-            return {"error": f"工具执行失败：{exc}"}
+            return _error_result(f"工具执行失败：{exc}", exc)
+        if isinstance(result, dict) and "error" in result:
+            result.setdefault("error_class", "fatal")
+            result.setdefault("attempts", 1)
+        return result
 
 
 def build_default_registry(memory_store=None):
