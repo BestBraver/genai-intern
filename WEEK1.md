@@ -753,9 +753,10 @@ K=4 是收益饱和点（K=5 无新增）。mock 下 rejection 略降，是因�
   - [x] `.env.example` 补齐新增字段（仅空值模板），配置解析补离线单测
   - 完成判定：删掉 `.env` 时服务能明确提示降级，全量测试通过
 - [ ] Day 38 周二｜超时、重试与错误分类
-  - [ ] `llm.py` / `embeddings.py` 接入统一超时与指数退避，仅对 429/5xx/网络超时重试，4xx 参数错误立即失败
-  - [ ] 错误归一化为「可重试 / 不可重试 / 预算超限」三类，Agent trace 里记录错误分类
-  - [ ] 用 mock 注入故障做离线单测，不消耗真实密钥
+  - [x] `llm.py` / `embeddings.py` 接入统一超时与指数退避，仅对 429/5xx/网络超时重试，4xx 参数错误立即失败
+  - [x] 错误归一化为「可重试 / 不可重试 / 预算超限」三类（`ApiError.error_class` 与 `[class]` 前缀）
+  - [ ] Agent trace 里记录错误分类（Day 38 下半段）
+  - [x] 用 mock 注入故障做离线单测，不消耗真实密钥
   - 完成判定：故障注入下不无限重试、错误信息可追溯
 - [ ] Day 39 周三｜缓存层（检索 + 生成）
   - [ ] 实现 TTL + LRU 缓存，key 由 query、索引指纹、模型与参数共同决定
@@ -921,3 +922,12 @@ K=4 是收益饱和点（K=5 无新增）。mock 下 rejection 略降，是因�
 - **显式降级文案 `format_report()` + 服务启动打印**：`scripts/api_server.py` 启动时输出当前模式、chat/embed 降级说明与索引状态。在隔离临时目录（无 `.env`、无索引）实测输出 `mode=mock | chat: 规则 mock | embed: 本地 bigram 向量` 与 `索引缺失 → 运行 python scripts/build_index.py`；真实项目目录输出 `mode=live | deepseek-chat / embedding-3 | index_api.json embed_mode=api 一致`。
 - **测试**：新增 `tests/test_config_validation.py` 10 个离线单测，覆盖默认值、非法值回退、无密钥降级、真实链路、api 模式缺凭据、索引模式错配、旧索引无元数据向后兼容、非法参数、纯函数性与报告格式；全量 **119/119 通过（8.6s）**。
 - **面试话术**：「生产化配置的第一件事不是加功能，而是消除静默故障。」把状态显式分成 `live` / `mock` / `degraded` 三层，才能区分「故意离线降级」和「配置错了但还在跑」——后者正是 Day 29 索引维度错配最难排查的原因。自检放在启动阶段、用纯函数实现，既能给出人类可读的降级提示，也能进 CI 做配置门禁，且不依赖网络或真实密钥。
+
+## Day 38 上半段记录（2027-01-01）｜统一超时与指数退避重试
+
+- **新增 `src/retry.py`**：`open_with_retry()` 统一接 `urllib.request.urlopen`，超时取 `config.API_TIMEOUT_SEC`（chat）或 `config.EMBED_TIMEOUT_SEC`（embed），最大重试取 `config.MAX_RETRIES`，退避间隔 `config.RETRY_BASE_DELAY_SEC * 2^attempt`（上限 30s）。仅对 429/500/502/503/504 与 `URLError`/`TimeoutError`/`ConnectionError` 重试；4xx 参数错误与 402 / `insufficient_quota` / `quota exceeded` / `exceeded your quota` / `no credit` 归 budget 立即失败。
+- **`ApiError` 分类**：继承 `RuntimeError` 兼容现有调用方，携带 `error_class`（`retryable` / `fatal` / `budget`）、`attempts`、`status_code`，消息以 `[class]` 前缀开头，便于从日志和 trace 直接判读。响应对象附带 `_retry_attempts`，写入观测事件的 `attempts` 字段，可量化重试次数。
+- **流式安全**：`_iter_stream_deltas` 只在首包之前重试连接建立，一旦开始读 SSE 不再重试，避免重复输出 token；额度耗尽等 budget 错误不会触发 `chat()` 的 tools 降级二次请求。
+- **兼容性处理**：`open_with_retry` 返回已进入上下文的响应对象，调用方显式 `close()`，兼容真实 `HTTPResponse` 与既有测试中 `urlopen().__enter__().read()` 的 mock 形式。
+- **验证**：新增 `tests/test_retry.py` 11 个离线单测，注入 sleep 与 mock urlopen，覆盖状态分类、退避序列、429 耗尽、4xx/budget 零重试、网络超时重试、chat/stream/embed 接入与观测 attempts；全量 **130/130 通过（7.0s）**。真实链路冒烟：`validate=live`、`chat → OK`、`embed dim=2048`。
+- **面试话术**：「重试不是越多越好，关键是分清哪些错误值得重试。」429/5xx/网络抖动有恢复可能，指数退避能削峰；而 400 参数错误、401 鉴权失败、402 额度耗尽重试多少次都不会成功，只会放大延迟与账单。流式接口还要额外保证「首包前可重试、首包后不重试」，否则客户端会收到重复的 token 流。
