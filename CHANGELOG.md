@@ -3,6 +3,22 @@
 按逐日迭代记录项目变更，格式参考 [Keep a Changelog](https://keepachangelog.com/)。
 学习过程记录见 `WEEK1.md`，项目总览见 `README.md`。
 
+## [Day 39 上半段] - 2027-01-01 — TTL + LRU 缓存层跑通
+
+### Added
+- `src/cache.py`：`TTLLRUCache`（TTL + LRU、可注入 clock、命中统计）、`cache_key()`、`index_fingerprint()`（stat 快路径 + 内容哈希）、`rag_cache_key()` / `tool_cache_key()`、`get_default_cache()` / `resolve_cache()`。
+- `config.py`：新增 `CACHE_ENABLED=True`、`CACHE_MAX_SIZE=256`、`CACHE_TTL_SEC=300`，`parse_env()` 支持布尔解析、`validate()` 覆盖范围检查；`.env.example` 补齐空值模板。
+- `tests/test_cache.py`：9 个离线单测，覆盖 TTL/LRU、key 维度、索引重建失效、拒答缓存、工具错误不缓存与 Agent trace 命中。
+
+### Changed
+- `src/rag.py`：`ask(..., cache=None)` 接入缓存，返回 `cache` 命中信息；自定义 store 与 `cache=False` 绕过。
+- `src/tools.py`：`ToolRegistry` 支持 `cacheable` 工具与 `last_cache_status`，`knowledge_search` 标记可缓存，错误结果不缓存。
+- `src/agent.py`：trace 条目新增 `cache_hit` / `cache`，`done` 与 `run()` 新增 `cache_hits`，`state_summary()` 新增缓存统计。
+- `scripts/api_server.py`：`/health` 返回缓存统计，`/agent` 返回 `cache_hits`。
+
+### Notes
+- 全量测试 **137 → 146/146 通过**；真实链路两遍冒烟 5 题冷刷 6.18s → 热刷 0.00s、答案逐字一致；Day 32 的 21 题冷热对照留待 Day 39 下半段。
+
 ## [Day 38 下半段] - 2027-01-01 — 错误分类透传进 Agent trace
 
 ### Added
