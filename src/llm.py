@@ -5,6 +5,7 @@ import urllib.request
 
 import config
 from .observability import observe
+from .retry import open_with_retry
 
 SYSTEM_PROMPT = (
     "你是知识库问答助手。逐条核对所有资料：综合与问题相关的句子完整作答，"
@@ -21,14 +22,12 @@ def _post_chat(payload):
             headers={"Content-Type": "application/json", "Authorization": "Bearer " + config.API_KEY},
             method="POST",
         )
+        resp = open_with_retry(req, timeout=config.API_TIMEOUT_SEC, label="模型 API")
+        ev["attempts"] = getattr(resp, "_retry_attempts", 1)
         try:
-            with urllib.request.urlopen(req, timeout=120) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as e:
-            body = e.read().decode("utf-8", errors="replace")[:500]
-            raise RuntimeError(f"模型 API 返回 HTTP {e.code}: {body}") from e
-        except urllib.error.URLError as e:
-            raise RuntimeError(f"连不上模型 API（{config.API_BASE}）：{e.reason}") from e
+            data = json.loads(resp.read().decode("utf-8"))
+        finally:
+            resp.close()
         ev["usage"] = data.get("usage") or {}
         return data["choices"][0]["message"]
 
@@ -67,16 +66,11 @@ def _iter_stream_deltas(payload):
             headers={"Content-Type": "application/json", "Authorization": "Bearer " + config.API_KEY},
             method="POST",
         )
-        try:
-            resp = urllib.request.urlopen(req, timeout=120)
-        except urllib.error.HTTPError as e:
-            body = e.read().decode("utf-8", errors="replace")[:500]
-            raise RuntimeError(f"模型 API 返回 HTTP {e.code}: {body}") from e
-        except urllib.error.URLError as e:
-            raise RuntimeError(f"连不上模型 API（{config.API_BASE}）：{e.reason}") from e
+        resp = open_with_retry(req, timeout=config.API_TIMEOUT_SEC, label="模型 API")
+        ev["attempts"] = getattr(resp, "_retry_attempts", 1)
 
         usage = {}
-        with resp:
+        try:
             for raw in resp:
                 line = raw.decode("utf-8").strip()
                 if not line.startswith("data: "):
@@ -92,6 +86,8 @@ def _iter_stream_deltas(payload):
                 choices = chunk.get("choices") or []
                 if choices:
                     yield choices[0].get("delta") or {}
+        finally:
+            resp.close()
         ev["usage"] = usage
 
 
